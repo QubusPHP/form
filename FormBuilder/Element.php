@@ -400,7 +400,7 @@ abstract class Element
      * @param string|null $attr Attribute name, omit to get all attributes
      * @return mixed
      */
-    final public function getAttr(string $attr = null): mixed
+    final public function getAttr(?string $attr = null): mixed
     {
         return $this->attr->get($attr);
     }

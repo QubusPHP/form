@@ -50,7 +50,7 @@ class FileInput extends Control
      * @param array $options Control options
      * @throws TypeException
      */
-    public function __construct(array $name = null, array $description = null, array $attrs = [], array $options = [])
+    public function __construct(?array $name = null, ?array $description = null, array $attrs = [], array $options = [])
     {
         if (!isset($options['buttons'])) {
             $options['buttons'] = self::$buttons;
