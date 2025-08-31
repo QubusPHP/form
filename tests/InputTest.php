@@ -16,6 +16,7 @@ namespace Qubus\Tests\Form;
 
 use DateTime;
 use PHPUnit\Framework\TestCase;
+use Qubus\Exception\Data\TypeException;
 use Qubus\Form\FormBuilder\Control;
 use Qubus\Form\FormBuilder\Input;
 
@@ -48,6 +49,7 @@ class InputTest extends TestCase
 
     /**
      * Test the form constructor
+     * @throws TypeException
      */
     public function testConstruct()
     {

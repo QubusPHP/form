@@ -82,7 +82,7 @@ class FileInput extends Control
      */
     public function setValue($value): static
     {
-        if (is_string($value) && substr($value, 0, 2) == '^;') {
+        if (is_string($value) && str_starts_with($value, '^;')) {
             [, $name, $type, $size, $tmpName, $error] = explode(':', $value);
             $tmpName = ini_get('upload_tmp_dir') . '/' . $tmpName;
             $value = null;
@@ -143,7 +143,7 @@ class FileInput extends Control
      */
     public function setName(string $name): Control
     {
-        if ($this->getAttr('multiple') && substr($name, -2) != '[]') {
+        if ($this->getAttr('multiple') && !str_ends_with($name, '[]')) {
             $name .= '[]';
         }
 

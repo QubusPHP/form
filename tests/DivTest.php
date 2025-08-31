@@ -14,9 +14,10 @@ declare(strict_types=1);
 
 namespace Qubus\Tests\Form;
 
+use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
+use Qubus\Exception\Exception;
 use Qubus\Form\FormBuilder\Div;
-use Qubus\Form\FormBuilder\Element;
 
 /**
  * Tests for <div> in Bootstrap Form generator
@@ -50,8 +51,8 @@ class DivTest extends TestCase
     {
         $div = new Div(['foo' => 'bar'], ['red' => 'brown']);
 
-        $this->assertSame('brown', $div->getAttr('red'));
-        $this->assertSame('bar', $div->getOption('foo'));
+        Assert::assertSame('brown', $div->getAttr('red'));
+        Assert::assertSame('bar', $div->getOption('foo'));
     }
 
     /**
@@ -60,7 +61,7 @@ class DivTest extends TestCase
     public function testSetAttr()
     {
         $this->div->setAttr('foo', 'bar');
-        $this->assertSame('bar', $this->div->getAttr('foo'));
+        Assert::assertSame('bar', $this->div->getAttr('foo'));
     }
 
     /**
@@ -69,7 +70,7 @@ class DivTest extends TestCase
     public function testSetOption()
     {
         $this->div->setOption('foo', 'bar');
-        $this->assertSame('bar', $this->div->getOption('foo'));
+        Assert::assertSame('bar', $this->div->getOption('foo'));
     }
 
     /**
@@ -80,21 +81,22 @@ class DivTest extends TestCase
         $child = new Div();
         $div = $this->div->add($child);
 
-        $this->assertSame($this->div, $div);
-        $this->assertContains($child, $this->div->getChildren());
-        $this->assertSame($this->div, $child->getParent());
+        Assert::assertSame($this->div, $div);
+        Assert::assertContains($child, $this->div->getChildren());
+        Assert::assertSame($this->div, $child->getParent());
     }
 
     /**
      * Test method end
      *
      * @depends testAdd
+     * @throws Exception
      */
     public function testEnd()
     {
         $child = new Div();
         $this->div->add($child);
 
-        $this->assertSame($this->div, $child->end());
+        Assert::assertSame($this->div, $child->end());
     }
 }

@@ -23,7 +23,7 @@ namespace Qubus\Form\FormBuilder;
 class Fieldset extends Group
 {
     /** @var string */
-    public const TAGNAME = 'fieldset';
+    public const string TAGNAME = 'fieldset';
 
     protected Legend $legend;
 

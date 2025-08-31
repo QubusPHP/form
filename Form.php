@@ -30,7 +30,7 @@ use function uniqid;
 class Form extends Group
 {
     /** @var string */
-    public const TAGNAME = 'form';
+    public const string TAGNAME = 'form';
 
     /**
      * @param array $options Element options

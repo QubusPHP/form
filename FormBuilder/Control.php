@@ -17,6 +17,8 @@ namespace Qubus\Form\FormBuilder;
 
 use Qubus\Exception\Data\TypeException;
 
+use Qubus\Exception\Exception;
+
 use function is_array;
 use function preg_replace;
 use function strlen;
@@ -54,6 +56,7 @@ abstract class Control extends Element implements WithComponents
      * @param array $options Element options
      * @param array $attr HTML attributes
      * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attr = [])
     {
@@ -130,7 +133,7 @@ abstract class Control extends Element implements WithComponents
     /**
      * Get the error message (after validation).
      *
-     * @return string
+     * @return string|null
      */
     public function getError(): string|null
     {

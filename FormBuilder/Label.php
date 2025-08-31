@@ -21,5 +21,5 @@ namespace Qubus\Form\FormBuilder;
 class Label extends Element
 {
     /** @var string */
-    public const TAGNAME = 'label';
+    public const string TAGNAME = 'label';
 }

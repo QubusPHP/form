@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
 
 use function array_merge;
 use function htmlentities;
@@ -35,6 +36,7 @@ class ChoiceList extends Choice
      * @param array $options Element options
      * @param array $attr HTML attributes
      * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attr = [])
     {

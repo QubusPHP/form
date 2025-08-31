@@ -32,7 +32,6 @@ use function in_array;
  * @option int       maxlength    Maximum string length
  * @option string    pattern      Regexp pattern that value should match
  * @option Control   match        Match value of other element (retype password)
- * @todo Support multiple file upload
  */
 class Input extends Control
 {

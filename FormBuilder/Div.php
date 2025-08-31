@@ -21,5 +21,5 @@ namespace Qubus\Form\FormBuilder;
 class Div extends Group
 {
     /** @var string */
-    public const TAGNAME = 'div';
+    public const string TAGNAME = 'div';
 }

@@ -15,6 +15,9 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
+
 use function htmlentities;
 
 /**
@@ -25,8 +28,10 @@ abstract class Action extends Element implements WithComponents
     use Components;
 
     /**
-     * @param array  $options  Element options
-     * @param array  $attrs    HTML attributes
+     * @param array $options Element options
+     * @param array $attrs HTML attributes
+     * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attrs = [])
     {

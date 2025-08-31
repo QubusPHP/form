@@ -94,6 +94,7 @@ trait Components
      * @param string $name
      * @return Element|null
      * @throws TypeException
+     * @throws Exception
      */
     public function getComponent(string $name): ?Element
     {
@@ -109,6 +110,7 @@ trait Components
      *
      * @return Element
      * @throws TypeException
+     * @throws Exception
      */
     public function getLabel(): Element
     {

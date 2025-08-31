@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Qubus\Tests\Form;
 
+use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
 use Qubus\Form\Form;
 use Qubus\Form\FormBuilder;
@@ -51,9 +52,9 @@ class FormTest extends TestCase
     {
         $form = new Form(['foo' => 'bar'], ['red' => 'brown']);
 
-        $this->assertSame('brown', $form->getAttr('red'));
-        $this->assertSame('post', $form->getAttr('method'));
-        $this->assertSame('bar', $form->getOption('foo'));
+        Assert::assertSame('brown', $form->getAttr('red'));
+        Assert::assertSame('post', $form->getAttr('method'));
+        Assert::assertSame('bar', $form->getOption('foo'));
     }
 
     /**
@@ -65,14 +66,14 @@ class FormTest extends TestCase
         $this->form->setAttr('zoo', '123');
         $attr = $this->form->getAttr();
 
-        $this->assertArrayHasKey('method', $attr);
-        $this->assertSame('post', $attr['method']);
+        Assert::assertArrayHasKey('method', $attr);
+        Assert::assertSame('post', $attr['method']);
 
-        $this->assertArrayHasKey('foo', $attr);
-        $this->assertSame('bar', $attr['foo']);
+        Assert::assertArrayHasKey('foo', $attr);
+        Assert::assertSame('bar', $attr['foo']);
 
-        $this->assertArrayHasKey('zoo', $attr);
-        $this->assertSame('123', $attr['zoo']);
+        Assert::assertArrayHasKey('zoo', $attr);
+        Assert::assertSame('123', $attr['zoo']);
     }
 
     /**
@@ -86,14 +87,14 @@ class FormTest extends TestCase
         ]);
         $attr = $this->form->getAttr();
 
-        $this->assertArrayHasKey('method', $attr);
-        $this->assertSame('post', $attr['method']);
+        Assert::assertArrayHasKey('method', $attr);
+        Assert::assertSame('post', $attr['method']);
 
-        $this->assertArrayHasKey('foo', $attr);
-        $this->assertSame('bar', $attr['foo']);
+        Assert::assertArrayHasKey('foo', $attr);
+        Assert::assertSame('bar', $attr['foo']);
 
-        $this->assertArrayHasKey('zoo', $attr);
-        $this->assertSame('123', $attr['zoo']);
+        Assert::assertArrayHasKey('zoo', $attr);
+        Assert::assertSame('123', $attr['zoo']);
     }
 
     /**
@@ -102,7 +103,7 @@ class FormTest extends TestCase
     public function testGetAttr()
     {
         $this->form->setAttr('foo', 'bar');
-        $this->assertSame('bar', $this->form->getAttr('foo'));
+        Assert::assertSame('bar', $this->form->getAttr('foo'));
     }
 
     /**
@@ -114,17 +115,17 @@ class FormTest extends TestCase
         $this->form->setOption('zoo', false);
         $options = $this->form->getOptions(false);
 
-        $this->assertArrayHasKey('foo', $options);
-        $this->assertSame('bar', $options['foo']);
+        Assert::assertArrayHasKey('foo', $options);
+        Assert::assertSame('bar', $options['foo']);
 
-        $this->assertArrayHasKey('zoo', $options);
-        $this->assertFalse($options['zoo']);
+        Assert::assertArrayHasKey('zoo', $options);
+        Assert::assertFalse($options['zoo']);
 
         $this->form->setOption('foo', null);
         $options = $this->form->getOptions();
 
-        $this->assertArrayNotHasKey('foo', $options);
-        $this->assertArrayHasKey('zoo', $options);
+        Assert::assertArrayNotHasKey('foo', $options);
+        Assert::assertArrayHasKey('zoo', $options);
     }
 
     /**
@@ -135,17 +136,17 @@ class FormTest extends TestCase
         $this->form->setOption(['foo' => 'bar', 'zoo' => false]);
         $options = $this->form->getOptions();
 
-        $this->assertArrayHasKey('foo', $options);
-        $this->assertSame('bar', $options['foo']);
+        Assert::assertArrayHasKey('foo', $options);
+        Assert::assertSame('bar', $options['foo']);
 
-        $this->assertArrayHasKey('zoo', $options);
-        $this->assertSame(false, $options['zoo']);
+        Assert::assertArrayHasKey('zoo', $options);
+        Assert::assertSame(false, $options['zoo']);
 
         $this->form->setOption(['foo' => null]);
         $options = $this->form->getOptions();
 
-        $this->assertArrayNotHasKey('foo', $options);
-        $this->assertArrayHasKey('zoo', $options);
+        Assert::assertArrayNotHasKey('foo', $options);
+        Assert::assertArrayHasKey('zoo', $options);
     }
 
     /**
@@ -154,9 +155,9 @@ class FormTest extends TestCase
     public function testGetOption()
     {
         $this->form->setOption('foo', 'bar');
-        $this->assertSame('bar', $this->form->getOption('foo'));
+        Assert::assertSame('bar', $this->form->getOption('foo'));
 
-        $this->assertNull($this->form->getOption('non-existent'));
+        Assert::assertNull($this->form->getOption('non-existent'));
     }
 
     /**
@@ -174,12 +175,12 @@ class FormTest extends TestCase
         $element->setOption('zoo', 123);
         $this->form->add($element);
 
-        $this->assertSame(123, $element->getOption('zoo'));
-        $this->assertSame('bar', $element->getOption('foo'));
-        $this->assertSame('minimal', $element->getOption('error:min'));
-        $this->assertSame(FormBuilder::$options['error:max'], $element->getOption('error:max'));
+        Assert::assertSame(123, $element->getOption('zoo'));
+        Assert::assertSame('bar', $element->getOption('foo'));
+        Assert::assertSame('minimal', $element->getOption('error:min'));
+        Assert::assertSame(FormBuilder::$options['error:max'], $element->getOption('error:max'));
 
-        $this->assertNull($element->getOption('non-existent'));
+        Assert::assertNull($element->getOption('non-existent'));
     }
 
     /**
@@ -188,17 +189,17 @@ class FormTest extends TestCase
     public function testGetId()
     {
         $this->form->setOption(['id' => 'foobar']);
-        $this->assertSame('foobar', $this->form->getId());
+        Assert::assertSame('foobar', $this->form->getId());
 
         $this->form->setOption(['id' => 'foobar']);
         $id = $this->form->getId();
         $this->form->setAttr(['name' => 'test']);
-        $this->assertSame($id, $this->form->getId());
+        Assert::assertSame($id, $this->form->getId());
 
         $this->form->setOption(['id' => 'foobar']);
         $this->form->setAttr(['name' => 'test']);
         $id = $this->form->getId();
-        $this->assertSame('foobar', $this->form->getId());
+        Assert::assertSame('foobar', $this->form->getId());
     }
 
     /**
@@ -209,8 +210,8 @@ class FormTest extends TestCase
         $div = '<div>Test</div>';
         $form = $this->form->add($div);
 
-        $this->assertSame($this->form, $form);
-        $this->assertContains($div, $this->form->getChildren());
+        Assert::assertSame($this->form, $form);
+        Assert::assertContains($div, $this->form->getChildren());
     }
 
     /**
@@ -221,9 +222,9 @@ class FormTest extends TestCase
         $element = $this->getMockBuilder(Element::class)->getMockForAbstractClass();
         $form = $this->form->add($element);
 
-        $this->assertSame($this->form, $form);
-        $this->assertContains($element, $this->form->getChildren());
-        $this->assertSame($this->form, $element->getParent());
+        Assert::assertSame($this->form, $form);
+        Assert::assertContains($element, $this->form->getChildren());
+        Assert::assertSame($this->form, $element->getParent());
     }
 
     /**
@@ -237,7 +238,7 @@ class FormTest extends TestCase
 </form>
 HTML;
         $this->form->setOption(['id' => 'form']);
-        $this->assertSame($html, (string) $this->form);
+        Assert::assertSame($html, (string) $this->form);
     }
 
     /**
@@ -262,6 +263,6 @@ HTML;
             'data-bar' => false,
         ]);
 
-        $this->assertSame($html, (string) $this->form);
+        Assert::assertSame($html, (string) $this->form);
     }
 }

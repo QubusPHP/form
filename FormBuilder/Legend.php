@@ -21,5 +21,5 @@ namespace Qubus\Form\FormBuilder;
 class Legend extends Element
 {
     /** @var string */
-    public const TAGNAME = 'legend';
+    public const string TAGNAME = 'legend';
 }

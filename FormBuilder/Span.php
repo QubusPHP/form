@@ -21,5 +21,5 @@ namespace Qubus\Form\FormBuilder;
 class Span extends Element
 {
     /** @var string */
-    public const TAGNAME = 'span';
+    public const string TAGNAME = 'span';
 }

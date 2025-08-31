@@ -25,5 +25,5 @@ namespace Qubus\Form\FormBuilder;
 class Button extends Action
 {
     /** @var string */
-    public const TAGNAME = 'button';
+    public const string TAGNAME = 'button';
 }

@@ -26,7 +26,7 @@ namespace Qubus\Form\FormBuilder;
 class Hyperlink extends Action
 {
     /** @var string */
-    public const TAGNAME = 'a';
+    public const string TAGNAME = 'a';
 
     /**
      * @param array $options  Element options
