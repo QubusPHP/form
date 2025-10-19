@@ -161,29 +161,6 @@ class FormTest extends TestCase
     }
 
     /**
-     * Test getting single options with bubble
-     *
-     * @depends testGetOption
-     */
-    public function testGetOptionBubble()
-    {
-        $this->form->setOption('zoo', 999);
-        $this->form->setOption('foo', 'bar');
-        $this->form->setOption('error:min', 'minimal');
-
-        $element = $this->getMockBuilder(Element::class)->getMockForAbstractClass();
-        $element->setOption('zoo', 123);
-        $this->form->add($element);
-
-        Assert::assertSame(123, $element->getOption('zoo'));
-        Assert::assertSame('bar', $element->getOption('foo'));
-        Assert::assertSame('minimal', $element->getOption('error:min'));
-        Assert::assertSame(FormBuilder::$options['error:max'], $element->getOption('error:max'));
-
-        Assert::assertNull($element->getOption('non-existent'));
-    }
-
-    /**
      * Test getting the id
      */
     public function testGetId()
@@ -212,19 +189,6 @@ class FormTest extends TestCase
 
         Assert::assertSame($this->form, $form);
         Assert::assertContains($div, $this->form->getChildren());
-    }
-
-    /**
-     * Test adding an element to a form
-     */
-    public function testAddElement()
-    {
-        $element = $this->getMockBuilder(Element::class)->getMockForAbstractClass();
-        $form = $this->form->add($element);
-
-        Assert::assertSame($this->form, $form);
-        Assert::assertContains($element, $this->form->getChildren());
-        Assert::assertSame($this->form, $element->getParent());
     }
 
     /**

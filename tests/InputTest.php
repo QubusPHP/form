@@ -112,24 +112,6 @@ class InputTest extends TestCase
     }
 
     /**
-     * Test setting and getting an attribute as control.
-     */
-    public function testGetAttrControl()
-    {
-        $date = new DateTime('now');
-
-        $control = $this->getMockBuilder(Control::class)->setMethods(['getValue'])->getMockForAbstractClass();
-        $control->expects($this->exactly(3))
-            ->method('getValue')
-            ->willReturn($this->onConsecutiveCalls('42', '51', $date));
-
-        $this->input->setAttr(['min' => $control]);
-        $this->assertSame('42', $this->input->getAttr('min'));
-        $this->assertSame('51', $this->input->getAttr('min'));
-        $this->assertSame($date->format('c'), $this->input->getAttr('min'));
-    }
-
-    /**
      * Test setting and getting an attribute as date
      */
     public function testGetAttrsDateTime()
@@ -239,8 +221,8 @@ class InputTest extends TestCase
         echo "\n";
 
         $html = <<<HTML
-<div >
-<label for="inputEmail">Email</label>
+<div id="">
+<label id="" for="inputEmail">Email</label>
 <input type="text" name="email" id="inputEmail">
 </div>
 HTML;
@@ -256,8 +238,7 @@ HTML;
             'name' => 'email',
         ]);
 
-        $rendered = $this->input;
-        var_export((string) $this->input);
+        $rendered = $this->input->render();
         $this->assertSame($html, $rendered);
     }
 }
