@@ -19,13 +19,14 @@ use Qubus\Form\FormBuilder\Select;
 use Qubus\Form\FormBuilder\Textarea;
 use Qubus\Form\FormBuilder\WithComponents;
 
+use function sprintf;
+
 class Bootstrap extends Decorator
 {
     /**
-     * Prefix for the default fontset
-     * @var string
+     * Prefix for the default fontawesome fontset.
      */
-    public static string $defaultFontset = 'glyphicon';
+    public static string $defaultFontset = 'fa';
 
 
     /**
@@ -38,8 +39,8 @@ class Bootstrap extends Decorator
     {
         if (!isset($options['version'])) {
             trigger_error("You should specify which version of Bootstrap is used.", E_USER_WARNING);
-        } elseif ((int) $options['version'] < 3) {
-            throw new Exception("Only Boostrap version 3 and later is supported.");
+        } elseif ((int) $options['version'] < 4) {
+            throw new Exception("Only Boostrap version 4 and later is supported.");
         }
     }
 
@@ -70,7 +71,6 @@ class Bootstrap extends Decorator
             $this->applyToAddon('prepend', $element);
             $this->applyToAddon('append', $element);
             $this->applyToLabel($element);
-
             $this->applyToContainer($element);
         }
     }
@@ -86,7 +86,7 @@ class Bootstrap extends Decorator
     {
         // Add boostrap style class
         if (static::isButton($element)) {
-            $style = $element->getOption('btn') ?: 'default';
+            $style = $element->getOption('btn') ?: 'secondary';
             $element->addClass('btn' . preg_replace('/^|\s+/', ' btn-', $style));
         } elseif (
                 $element instanceof Input && !(in_array($element->getType(), ['checkbox', 'radio'])) ||
@@ -101,7 +101,7 @@ class Bootstrap extends Decorator
         }
 
         if ($element instanceof Label) {
-            $element->addClass('div-label');
+            $element->addClass('col-form-label');
         }
 
         if ($element instanceof WithComponents) {
@@ -109,7 +109,7 @@ class Bootstrap extends Decorator
                 'help',
                 'span',
                 [],
-                ['class' => 'help-block']
+                ['class' => 'form-text text-mute']
             )->setContent(Closure::bind(function () {
                 return $this->getOption('help');
             }, $element));
@@ -122,17 +122,27 @@ class Bootstrap extends Decorator
      * @param string $placement
      * @param Element|WithComponents $element
      * @return void
+     * @throws TypeException
+     * @throws \Qubus\Exception\Exception
      */
     protected function applyToAddon(string $placement, Element|WithComponents $element): void
     {
         $addon = $element->getComponent($placement);
+        $class = sprintf('input-group-%s', $placement);
 
         if (static::isButton($element)) {
-            $class = "btn-label" . ($placement === 'append' ? " btn-label-right" : '');
-            $addon->addClass($class);
+            // Button inside input group
+            $wrapper = $element->newComponent($class, 'div', [], [
+                    'class' => $class,
+            ]);
+            $wrapper->add($addon);
         } elseif ($element instanceof Input && !static::isButton($element)) {
-            $class = static::isButton($element) ? 'input-group-btn' : 'input-group-addon';
-            $addon->addClass($class);
+            // Text addon
+            $wrapper = $element->newComponent($class, 'div', [], [
+                    'class' => $class,
+            ]);
+            $addon->addClass('input-group-text');
+            $wrapper->add($addon);
         }
     }
 
@@ -149,7 +159,7 @@ class Bootstrap extends Decorator
             return;
         }
 
-        $labelOption = $element->getOption('label') !== 'inside' ? 'control-label' : null;
+        $labelOption = $element->getOption('label') !== 'inside' ? 'col-form-label' : null;
         $gridOption = $element->getOption('grid');
         $grid = $gridOption ? $gridOption[0] : '';
 
@@ -172,9 +182,11 @@ class Bootstrap extends Decorator
         }
 
         $container->addClass('form-group');
-        $class = $element instanceof Control && $element->getError() ? 'has-error' : '';
+        $container->addClass('mb-3'); // for spacing
 
-        $container->addClass($class);
+        if ($element instanceof Control && $element->getError()) {
+            $element->addClass('is-invalid');
+        }
     }
 
 
@@ -256,7 +268,7 @@ class Bootstrap extends Decorator
     {
         // Input group for prepend/append
         $useInputGroup = $element->getComponent('input-group') &&
-        ($element->getOption('prepend') != '' || $element->getOption('append') != '') &&
+        ($element->getOption('prepend') !== '' || $element->getOption('append') !== '') &&
         $element->getOption('label') !== 'inside';
 
         if ($useInputGroup) {
@@ -269,7 +281,7 @@ class Bootstrap extends Decorator
         // Prepend
         $labeledButton = static::isButton($element) && $element->hasClass('btn-labeled');
         if (!$labeledButton && $element->getOption('prepend')) {
-            $group->add($element->getComponent('prepend'));
+            $group->add($element->getComponent('input-group-prepend'));
         }
 
         // Element
@@ -281,7 +293,7 @@ class Bootstrap extends Decorator
 
         // Append
         if (!$labeledButton && $element->getOption('append')) {
-            $group->add($element->getComponent('append'));
+            $group->add($element->getComponent('input-group-append'));
         }
 
         // Help block
@@ -293,7 +305,7 @@ class Bootstrap extends Decorator
         if (method_exists($element, 'getError')) {
             $error = $element->getError();
             if ($error) {
-                $element->begin('span', [], ['class' => 'help-block error'])->setContent($error);
+                $element->begin('div', [], ['class' => 'invalid-feedback'])->setContent($error);
             }
         }
     }
@@ -338,11 +350,8 @@ class Bootstrap extends Decorator
      */
     public static function icon(string $icon, ?string $fontset = null): string
     {
-        if (!isset($fontset)) {
-            $fontset = static::$defaultFontset;
-        }
+        $fontset ??= static::$defaultFontset;
 
-        $class = $fontset . preg_replace('/^|\s+/', " $fontset-", $icon);
-        return '<i class="' . $class . '"></i>';
+        return '<i class="' . $fontset . ' fa-' . htmlspecialchars($icon) . '"></i>';
     }
 }

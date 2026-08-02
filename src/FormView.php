@@ -17,7 +17,10 @@ namespace Qubus\Form;
 
 abstract class FormView extends Form
 {
-    protected array $opts = [];
+    protected array $opts = [
+        'form-tag' => false,
+        'decorate' => true,
+    ];
 
     protected array $attrs = [];
 

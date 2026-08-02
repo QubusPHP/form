@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
 
 use function basename;
 use function dirname;
@@ -20,7 +21,6 @@ use function mkdir;
 use function move_uploaded_file;
 use function pathinfo;
 use function sprintf;
-use function substr;
 use function trigger_error;
 
 use const E_USER_WARNING;
@@ -49,6 +49,7 @@ class FileInput extends Control
      * @param array $attrs HTML attributes
      * @param array $options Control options
      * @throws TypeException
+     * @throws Exception
      */
     public function __construct(?array $name = null, ?array $description = null, array $attrs = [], array $options = [])
     {
