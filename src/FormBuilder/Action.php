@@ -15,10 +15,11 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
 
-use function htmlentities;
+use function htmlspecialchars;
 
 /**
  * Base class for a link or button.
@@ -26,6 +27,8 @@ use function htmlentities;
 abstract class Action extends Element implements WithComponents
 {
     use Components;
+
+    public const string TAGNAME = '';
 
     /**
      * @param array $options Element options
@@ -48,7 +51,7 @@ abstract class Action extends Element implements WithComponents
      */
     public function getDescription(): string
     {
-        return $this->getOption('description');
+        return (string) ($this->getOption('description') ?? '');
     }
 
     /**
@@ -70,7 +73,7 @@ abstract class Action extends Element implements WithComponents
     {
         $content = $this->getDescription();
         if ($this->getOption('escape')) {
-            $content = htmlentities($content);
+            $content = htmlspecialchars($content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
 
         return $content;
@@ -80,10 +83,13 @@ abstract class Action extends Element implements WithComponents
      * Render the element.
      *
      * @return string
+     * @throws JsonException
      */
     public function renderElement(): string
     {
         $tagname = $this::TAGNAME;
-        return "<{$tagname} {$this->attr}>" . $this->getContent() . "</{$tagname}>";
+        $attributes = $this->attr->render();
+        return '<' . $tagname . ($attributes !== '' ? ' ' . $attributes : '') . '>'
+        . $this->getContent() . '</' . $tagname . '>';
     }
 }

@@ -15,14 +15,13 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
-
 use Qubus\Exception\Exception;
 
 use function is_array;
 use function preg_replace;
 use function strlen;
-use function trim;
 use function ucfirst;
 
 /**
@@ -95,18 +94,37 @@ abstract class Control extends Element implements WithComponents
     }
 
     /**
+     * Get the visible label text, including the configured required marker.
+     */
+    public function getLabelDescription(): string
+    {
+        $description = $this->getDescription();
+        if (! $this->getOption('required')) {
+            return $description;
+        }
+
+        return $description . (string) ($this->getOption('required-suffix') ?? '');
+    }
+
+    /**
      * Set the value of the element.
      *
      * @param mixed $value
      * @return mixed
      */
-    public function setValue(mixed $value): mixed
+    public function setValue(mixed $value): static
     {
         foreach ($this->getDecorators() as $decorator) {
             $value = $decorator->filter($this, $value);
         }
 
-        return $this->value = $value;
+        $this->value = $value;
+        return $this;
+    }
+
+    public function value(mixed $value): static
+    {
+        return $this->setValue($value);
     }
 
     /**
@@ -120,33 +138,13 @@ abstract class Control extends Element implements WithComponents
     }
 
     /**
-     * Set the error message.
-     *
-     * @param string $error  The error message
-     * @return void
-     */
-    public function setError(string $error): void
-    {
-        $this->error = trim($this->parse($error));
-    }
-
-    /**
-     * Get the error message (after validation).
-     *
-     * @return string|null
-     */
-    public function getError(): string|null
-    {
-        return $this->error;
-    }
-
-    /**
      * Get a value for a placeholder.
      *
-     * @param string $var
+     * @param string|array $var
      * @return string
+     * @throws JsonException
      */
-    protected function resolvePlaceholder($var): string
+    protected function resolvePlaceholder(string|array $var): string
     {
         // preg_replace callback
         if (is_array($var)) {

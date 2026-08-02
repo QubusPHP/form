@@ -15,11 +15,13 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
+use Random\RandomException;
 
 use function array_merge;
-use function htmlentities;
+use function htmlspecialchars;
 use function implode;
 use function in_array;
 use function is_array;
@@ -50,15 +52,19 @@ class ChoiceList extends Choice
      * Render the content of the HTML element.
      *
      * @return string
+     * @throws RandomException
      */
     protected function renderContent(): string
     {
         $this->getId();
-        $name = $this->getName();
+        $name = (string) $this->getName();
         $value = $this->getValue();
         $items = $this->getItems();
         $required = $this->getOption('required');
         $type = $this->getOption('multiple') ? 'checkbox' : 'radio';
+        if ($type === 'checkbox' && ! str_ends_with($name, '[]')) {
+            $name .= '[]';
+        }
 
         $selectedFirst = (bool) $this->getOption('selected-first');
         $singleLine = (bool) $this->getOption('single-line');
@@ -67,11 +73,16 @@ class ChoiceList extends Choice
         $inputs = $inputsFirst = [];
 
         foreach ($items as $key => $val) {
-            $selected = ! is_array($value) ? (string) $key === (string) $value : in_array($key, $value);
+            $selected = ! is_array($value)
+            ? (string) $key === (string) $value
+            : in_array((string) $key, array_map('strval', $value), true);
 
-            $htmlAttrs = 'type="' . $type . '" name="' . htmlentities($name) . '"'
-            . 'value="' . htmlentities($key) . '"' . ($selected ? ' checked' : '') . ($required ? ' required' : '');
-            $input = "<label><input $htmlAttrs> " . htmlentities($val) . "</label>";
+            $escapedName = htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $escapedKey = htmlspecialchars((string) $key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $escapedLabel = htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $htmlAttrs = 'type="' . $type . '" name="' . $escapedName . '"'
+            . ' value="' . $escapedKey . '"' . ($selected ? ' checked' : '') . ($required ? ' required' : '');
+            $input = "<label><input $htmlAttrs> " . $escapedLabel . "</label>";
 
             if (! $singleLine) {
                 $input = '<div>' . $input . '</div>';
@@ -85,7 +96,8 @@ class ChoiceList extends Choice
         }
 
         $hidden = $type === 'checkbox' && $this->getOption('add-hidden') ?
-        '<input type="hidden" name="' . htmlentities($name) . '" value="">' . "\n" : '';
+        '<input type="hidden" name="'
+        . htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" value="">' . "\n" : '';
 
         return $hidden . implode("\n", array_merge($inputsFirst, $inputs));
     }
@@ -94,6 +106,7 @@ class ChoiceList extends Choice
      * Render the input control to HTML.
      *
      * @return string
+     * @throws JsonException
      */
     public function renderElement(): string
     {
@@ -102,7 +115,8 @@ class ChoiceList extends Choice
         }
 
         // Build html control
-        return "<div " . $this->attr->render() . ">\n"
+        $attributes = $this->attr->render();
+        return '<div' . ($attributes !== '' ? ' ' . $attributes : '') . ">\n"
         . $this->getContent() . "\n"
         . "</div>";
     }

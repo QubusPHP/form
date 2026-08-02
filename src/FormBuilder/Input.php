@@ -15,12 +15,14 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
 
 use function in_array;
 
 /**
- * Representation of an <input> element in a form.
+ * Representation of an `input` element in a form.
  *
  * @option string    type         HTML5 input type
  * @option bool      placeholder  Use a placeholder
@@ -39,6 +41,7 @@ class Input extends Control
      * @param array $options Element options
      * @param array $attr HTML attributes
      * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attr = [])
     {
@@ -182,10 +185,19 @@ class Input extends Control
      * Render the <input>.
      *
      * @return string
+     * @throws JsonException
      */
     public function renderElement(): string
     {
-        $el = "<input {$this->attr}>";
+        $attributes = $this->attr;
+        if (in_array($this->getType(), ['file', 'password'], true) && ! $this->getOption('repopulate')) {
+            $raw = $this->attr->getRaw();
+            unset($raw['value']);
+            $attributes = new Attr($raw);
+        }
+
+        $renderedAttributes = $attributes->render();
+        $el = '<input' . ($renderedAttributes !== '' ? ' ' . $renderedAttributes : '') . '>';
 
         // Add hidden input for checkbox
         if ($this->attr['type'] === 'checkbox' && $this->getOption('add-hidden')) {

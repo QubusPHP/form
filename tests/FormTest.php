@@ -12,13 +12,12 @@
 
 declare(strict_types=1);
 
-namespace Qubus\Tests\Form;
+namespace Qubus\Form\Tests;
 
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
 use Qubus\Form\Form;
-use Qubus\Form\FormBuilder;
-use Qubus\Form\FormBuilder\Element;
+use Qubus\Form\FormBuilder\Decorator\Bootstrap;
 
 /**
  * Tests <form> for Bootstrap Form generator
@@ -50,7 +49,7 @@ class FormTest extends TestCase
      */
     public function testConstruct()
     {
-        $form = new Form(['foo' => 'bar'], ['red' => 'brown']);
+        $form = new Form(['foo' => 'bar'], ['red' => 'brown'])->addDecorator(new Bootstrap(4));
 
         Assert::assertSame('brown', $form->getAttr('red'));
         Assert::assertSame('post', $form->getAttr('method'));

@@ -12,7 +12,7 @@
 
 declare(strict_types=1);
 
-namespace Qubus\Tests\Form;
+namespace Qubus\Form\Tests;
 
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;

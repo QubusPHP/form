@@ -69,11 +69,11 @@ abstract class Decorator
     /**
      * Render to HTML
      *
-     * @param Element $element
+     * @param Element|WithComponents $element
      * @param string $html Original rendered html.
      * @return string
      */
-    public function render(Element $element, string $html): string
+    public function render(Element|WithComponents $element, string $html): string
     {
         return $html;
     }
@@ -90,7 +90,7 @@ abstract class Decorator
         return $html;
     }
 
-    public function applyToValidationScript(Control $param, array $rules)
+    public function applyToValidationScript(Control $param, array &$rules): void
     {
     }
 }

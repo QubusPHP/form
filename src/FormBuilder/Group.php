@@ -16,17 +16,18 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 use Closure;
+use JsonException;
 use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
+use Random\RandomException;
 
 use function array_merge;
-use function call_user_func_array;
-use function func_get_args;
 use function gettype;
 use function implode;
 use function is_string;
 use function sprintf;
 use function substr;
+use function preg_match_all;
 
 /**
  * Base class for an HTML element with children.
@@ -38,7 +39,7 @@ class Group extends Element
      *
      * @var string
      */
-    public const TAGNAME = null;
+    public const TAGNAME = '';
 
     /**
      * Child nodes of the group.
@@ -51,18 +52,23 @@ class Group extends Element
      * Add a decorator to the element.
      *
      * @param string|Decorator $decorator Decorator object or name
-     * @param mixed            $_         Additional arguments are passed to the constructor
-     * @return $this
+     * @param mixed $args Additional arguments are passed to the constructor.
+     * @return static
+     * @throws TypeException
      */
-    public function addDecorator(string|Decorator $decorator): self
+    public function addDecorator(string|Decorator $decorator, mixed ...$args): static
     {
-        call_user_func_array([parent::class, 'addDecorator'], func_get_args());
+        if (! $decorator instanceof Decorator) {
+            $decorator = \Qubus\Form\FormBuilder::decorator($decorator, ...$args);
+        }
+
+        parent::addDecorator($decorator);
 
         foreach ($this->getChildren() as $child) {
-            if ($this->getOption('decorate') === false) {
+            if ($child->getOption('decorate') === false) {
                 continue;
             }
-            $decorator->apply($child, true);
+            $child->applyDeepDecorators($this);
         }
 
         return $this;
@@ -71,9 +77,9 @@ class Group extends Element
     /**
      * Apply decorators from parent.
      *
-     * @param Group $parent
+     * @param Element $parent
      */
-    protected function applyDeepDecorators(Group $parent): void
+    protected function applyDeepDecorators(Element $parent): void
     {
         if ($this->getOption('decorate') === false) {
             return;
@@ -92,12 +98,12 @@ class Group extends Element
      * @param string|Element $child
      * @param array $options Element options
      * @param array $attr HTML attributes
-     * @return Group $this
+     * @return static
      * @throws Exception
      */
     public function add(Element|string $child, array $options = [], array $attr = []): static
     {
-        if (! isset($child) || '' === $child) {
+        if ('' === $child) {
             return $this;
         }
 
@@ -146,6 +152,25 @@ class Group extends Element
     }
 
     /**
+     * @throws TypeException
+     * @throws Exception
+     */
+    public function field(string $type, string $name, array $options = [], array $attributes = []): Element
+    {
+        $options['name'] = $name;
+        return $this->begin($type, $options, $attributes);
+    }
+
+    /**
+     * @throws TypeException
+     * @throws Exception
+     */
+    public function element(string $type, array $options = [], array $attributes = []): Element
+    {
+        return $this->begin($type, $options, $attributes);
+    }
+
+    /**
      * Get the children of the group.
      *
      * @return array
@@ -161,6 +186,7 @@ class Group extends Element
      * @param Element|string $element Element name or #id
      * @param bool $unlink Unlink the found element
      * @return Element|null
+     * @throws RandomException
      */
     protected function deepSearch(Element|string $element, bool $unlink = false): ?Element
     {
@@ -186,7 +212,7 @@ class Group extends Element
                 if ($child->getName() === $name) {
                     $found = $child;
                 }
-            } elseif (isset($element)) {
+            } else {
                 if ($child === $element) {
                     $found = $child;
                 }
@@ -213,6 +239,7 @@ class Group extends Element
      *
      * @param string $name Element name or #id
      * @return Element|null
+     * @throws RandomException
      */
     public function get(string $name): ?Element
     {
@@ -224,6 +251,7 @@ class Group extends Element
      *
      * @param string $name Element name or id.
      * @return bool
+     * @throws RandomException
      */
     public function has(string $name): bool
     {
@@ -258,8 +286,9 @@ class Group extends Element
     /**
      * Remove a specific child (deep search)
      *
-     * @param Element|string $element  Element, element name or #id.
-     * @return Group $this
+     * @param Element|string $element Element, element name or #id.
+     * @return static
+     * @throws RandomException
      */
     public function remove(Element|string $element): static
     {
@@ -297,7 +326,7 @@ class Group extends Element
      * Set the values of the elements.
      *
      * @param array $values
-     * @return Group  $this
+     * @return static
      */
     public function setValues(array $values): static
     {
@@ -305,12 +334,48 @@ class Group extends Element
 
         foreach ($this->getControls() as $element) {
             $name = $element->getName();
-            if ($name && isset($values[$name])) {
-                $element->setValue($values[$name]);
+            if ($name === null || $name === '') {
+                continue;
+            }
+
+            $found = false;
+            $value = $this->submittedValue($values, $name, $found);
+            if ($found) {
+                $element->setValue($value);
             }
         }
 
         return $this;
+    }
+
+    private function submittedValue(array $values, string $name, bool &$found): mixed
+    {
+        if (array_key_exists($name, $values)) {
+            $found = true;
+            return $values[$name];
+        }
+
+        preg_match_all('/^[^\[]+|\[([^]]*)\]/', $name, $matches);
+        $segments = [];
+        if (preg_match('/^[^\[]+/', $name, $root)) {
+            $segments[] = $root[0];
+        }
+        foreach ($matches[1] as $segment) {
+            if ($segment !== '') {
+                $segments[] = $segment;
+            }
+        }
+
+        $value = $values;
+        foreach ($segments as $segment) {
+            if (! is_array($value) || ! array_key_exists($segment, $value)) {
+                return null;
+            }
+            $value = $value[$segment];
+        }
+
+        $found = true;
+        return $value;
     }
 
     /**
@@ -354,6 +419,8 @@ class Group extends Element
      * Render the opening tag
      *
      * @return string|null
+     * @throws JsonException
+     * @throws TypeException
      */
     public function open(): ?string
     {
@@ -361,7 +428,8 @@ class Group extends Element
             return '';
         }
         $tagname = $this::TAGNAME;
-        return $tagname ? "<{$tagname} {$this->attr}>" : null;
+        $attributes = $this->attr->render();
+        return $tagname ? '<' . $tagname . ($attributes !== '' ? ' ' . $attributes : '') . '>' : null;
     }
 
     /**
@@ -383,6 +451,8 @@ class Group extends Element
      * Render the content of the HTML element.
      *
      * @return string|null
+     * @throws JsonException
+     * @throws TypeException
      */
     protected function renderContent(): ?string
     {
@@ -392,7 +462,13 @@ class Group extends Element
             if (! isset($child) || ($child instanceof Element && ! $child->getOption('render'))) {
                 continue;
             }
-            $items[] = $child instanceof Element ? $child = $child->toHTML() : $child;
+            if ($child instanceof Element) {
+                $items[] = $child->toHtml();
+            } elseif ($child instanceof Closure) {
+                $items[] = (string) $child();
+            } else {
+                $items[] = $child;
+            }
         }
 
         return implode("\n", $items);
@@ -402,6 +478,7 @@ class Group extends Element
      * Render the child to HTML.
      *
      * @return string
+     * @throws JsonException
      */
     protected function render(): string
     {

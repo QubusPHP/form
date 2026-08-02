@@ -44,6 +44,8 @@ interface WithComponents
      */
     public function getComponent(string $name): ?Element;
 
+    public function getOption(string $option): mixed;
+
     /**
      * Render to base HTML element.
      *

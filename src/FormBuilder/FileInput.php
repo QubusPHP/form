@@ -5,290 +5,190 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 use Qubus\Exception\Data\TypeException;
-use Qubus\Exception\Exception;
+use RuntimeException;
 
-use function basename;
-use function dirname;
-use function file_exists;
-use function glob;
-use function htmlentities;
-use function implode;
-use function ini_get;
-use function is_dir;
-use function is_string;
-use function is_uploaded_file;
-use function mkdir;
-use function move_uploaded_file;
-use function pathinfo;
-use function sprintf;
-use function trigger_error;
-
-use const E_USER_WARNING;
-use const GLOB_BRACE;
+use const DIRECTORY_SEPARATOR;
+use const FILEINFO_MIME_TYPE;
 use const PATHINFO_EXTENSION;
+use const UPLOAD_ERR_NO_FILE;
+use const UPLOAD_ERR_OK;
 
-class FileInput extends Control
+class FileInput extends Input
 {
-    public static array $buttons = array(
-        'select' => "Select file",
-        'change' => "Change",
-        'remove' => "Remove"
-    );
-
-    /**
-     * @var null|string
-     */
-    protected mixed $value = null;
-
-
-    /**
-     * Class constructor.
-     *
-     * @param array|null $name
-     * @param array|null $description Description as displayed on the label
-     * @param array $attrs HTML attributes
-     * @param array $options Control options
-     * @throws TypeException
-     * @throws Exception
-     */
-    public function __construct(?array $name = null, ?array $description = null, array $attrs = [], array $options = [])
+    public function __construct(array $options = [], array $attributes = [])
     {
-        if (!isset($options['buttons'])) {
-            $options['buttons'] = self::$buttons;
-        }
+        $this->validateConfiguration($options);
+        $options['type'] = 'file';
 
-        $options['name'] = $name ?? '';
-        $options['description'] = $description ?? '';
-
-        parent::__construct($options, $attrs);
-        $this->addClass(['fileinput', 'fileinput-new']);
-    }
-
-
-    /**
-     * Get the value of the control.
-     *
-     * @return string
-     */
-    public function getValue(): mixed
-    {
-        return $this->value;
-    }
-
-    /**
-     * Set the value of the control.
-     *
-     * @param string $value
-     * @return FileInput $this
-     */
-    public function setValue($value): static
-    {
-        if (is_string($value) && str_starts_with($value, '^;')) {
-            [, $name, $type, $size, $tmpName, $error] = explode(':', $value);
-            $tmpName = ini_get('upload_tmp_dir') . '/' . $tmpName;
-            $value = null;
-
-            if (is_uploaded_file($tmpName)) {
-                $value = [
-                    'name' => $name,
-                    'type' => $type,
-                    'size' => $size,
-                    'tmp_name' => $tmpName,
-                    'error' => $error
-                ];
-            } else {
-                trigger_error(sprintf("'%s' is not an uploaded file", $tmpName), E_USER_WARNING);
+        if (! isset($attributes['accept'])) {
+            $accept = $this->buildAcceptAttribute($options);
+            if ($accept !== null) {
+                $attributes['accept'] = $accept;
             }
         }
 
-        if (is_array($value) && $value['error'] === UPLOAD_ERR_NO_FILE) {
-            return $this;
-        }
-
-        $this->value = $value;
-
-        if (!$this->value || (is_array($value) && $value['error'])) {
-            $this->removeClass('fileinput-exists')->addClass('fileinput-new');
-        } else {
-            $this->removeClass('fileinput-new')->addClass('fileinput-exists');
-        }
-
-        return $this;
+        parent::__construct($options, $attributes);
     }
 
-    /**
-     * Check if a new file is uploaded.
-     *
-     * @return bool
-     */
+    public function setValue(mixed $value): static
+    {
+        if (is_array($value) && ($value['error'] ?? null) === UPLOAD_ERR_NO_FILE) {
+            return parent::setValue(null);
+        }
+
+        return parent::setValue($value);
+    }
+
+    public function validate(): bool
+    {
+        if (! $this->validateRequired()) {
+            return false;
+        }
+
+        $upload = $this->getValue();
+        if ($upload === null || $upload === '') {
+            return true;
+        }
+
+        if (! is_array($upload) || ! $this->validateUpload()) {
+            return false;
+        }
+
+        $tmpName = $upload['tmp_name'] ?? null;
+        if (! is_string($tmpName) || ! is_file($tmpName)) {
+            $this->setError($this->getOption('error:upload')[UPLOAD_ERR_NO_FILE]);
+            return false;
+        }
+
+        $maxSize = $this->getOption('max-size');
+        $actualSize = filesize($tmpName);
+        if (is_int($maxSize) && ($actualSize === false || $actualSize > $maxSize)) {
+            $this->setError($this->getOption('error:max-size'));
+            return false;
+        }
+
+        $mimeTypes = $this->normalizedList($this->getOption('mime-types'));
+        if ($mimeTypes !== [] && ! $this->mimeTypeAllowed($this->detectMimeType($tmpName), $mimeTypes)) {
+            $this->setError($this->getOption('error:mime-type'));
+            return false;
+        }
+
+        $extensions = $this->normalizedList($this->getOption('extensions'));
+        $extension = strtolower(pathinfo((string) ($upload['name'] ?? ''), PATHINFO_EXTENSION));
+        if ($extensions !== [] && ! in_array($extension, $extensions, true)) {
+            $this->setError($this->getOption('error:extension'));
+            return false;
+        }
+
+        return true;
+    }
+
     public function isUploaded(): bool
     {
-        return is_array($this->value);
+        $value = $this->getValue();
+
+        return is_array($value)
+        && ($value['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK
+        && isset($value['tmp_name'])
+        && is_string($value['tmp_name'])
+        && is_uploaded_file($value['tmp_name']);
     }
 
-    /**
-     * Check if the file is cleared.
-     *
-     * @return bool
-     */
-    public function isCleared(): bool
+    public function moveUploadedFile(string $destination, bool $overwrite = false): string
     {
-        return $this->value === '';
-    }
-
-    /**
-     * Set the name of the element.
-     *
-     * @param string $name
-     * @return Control $this
-     */
-    public function setName(string $name): Control
-    {
-        if ($this->getAttr('multiple') && !str_ends_with($name, '[]')) {
-            $name .= '[]';
+        if (! $this->isUploaded()) {
+            throw new RuntimeException('No valid uploaded file is available.');
         }
 
-        return $this->setAttr('name', $name);
-    }
-
-    /**
-     * Move (or clear) uploaded file.
-     *
-     * @param string $destination File name, glob expression or directory name
-     * @return bool|string Path to uploaded file
-     */
-    public function moveUploadedFile(string $destination): bool|string
-    {
-        if (!$this->isUploaded() && !$this->isCleared()) {
-            return false;
-        }
-
-        foreach (glob($destination, GLOB_BRACE) as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
-        if ($this->isCleared()) {
-            return false;
-        }
-
+        $upload = $this->getValue();
         if (is_dir($destination)) {
-            $destination .= basename($this->value['name']);
-        } else {
-            $parts = pathinfo($destination);
-            $ext = pathinfo($this->value['name'], PATHINFO_EXTENSION);
-            $destination = $parts['dirname'] . '/' . $parts['filename'] . '.' . $ext;
+            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', basename((string) $upload['name']));
+            $destination = rtrim($destination, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $safeName;
         }
 
-        if (!file_exists(dirname($destination))) {
-            mkdir(dirname($destination), 0775, true);
+        $directory = dirname($destination);
+        if (! is_dir($directory) && ! mkdir($directory, 0750, true) && ! is_dir($directory)) {
+            throw new RuntimeException(sprintf('Unable to create upload directory `%s`.', $directory));
         }
 
-        if (!move_uploaded_file($this->value['tmp_name'], $destination)) {
-            return false;
+        if (file_exists($destination) && ! $overwrite) {
+            throw new RuntimeException(sprintf('Destination `%s` already exists.', $destination));
+        }
+
+        if (! move_uploaded_file($upload['tmp_name'], $destination)) {
+            throw new RuntimeException('Unable to move the uploaded file.');
         }
 
         return $destination;
     }
 
-    /**
-     * Validate the select control.
-     *
-     * @return boolean
-     */
-    public function validate(): bool
+    protected function detectMimeType(string $filename): string
     {
-        if (!$this->getOption('basic-validation')) {
-            return true;
-        }
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($filename);
 
-        return
-        $this->validateRequired() &&
-        $this->validateUpload();
+        return is_string($mimeType) ? strtolower($mimeType) : 'application/octet-stream';
     }
 
-
-    /**
-     * Render the widget as HTML
-     *
-     * @return string
-     */
-    public function renderElement(): string
+    /** @param list<string> $allowed */
+    private function mimeTypeAllowed(string $actual, array $allowed): bool
     {
-        $hidden = null;
-        $name = htmlentities($this->getName());
+        foreach ($allowed as $mimeType) {
+            if ($actual === $mimeType) {
+                return true;
+            }
 
-        if (is_array($this->value) && !$this->value['error']) {
-            $hidden = '<input type="hidden" name="' . $name . '" '
-            . 'value="^;' . htmlentities(implode(';', $this->value)) . '">' . "\n";
+            if (str_ends_with($mimeType, '/*') && str_starts_with($actual, substr($mimeType, 0, -1))) {
+                return true;
+            }
         }
 
-        $attr_html = $this->attr->render(['name' => null, 'multiple' => null]);
+        return false;
+    }
 
-        $preview = $this->renderPreview();
-        $buttonSelect = $this->renderSelectButton();
-        $buttonRemove = $this->renderRemoveButton();
+    /** @return list<string> */
+    private function normalizedList(mixed $value): array
+    {
+        if ($value === null || $value === false || $value === '') {
+            return [];
+        }
 
-        $html = <<<HTML
-<div {$attr_html} data-provides="fileinput">
-  {$hidden}<div class="input-append">
-    <div class="uneditable-input span3">{$preview}</div>{$buttonSelect}{$buttonRemove}
-  </div>
-</div>
-HTML;
-
-        return $html;
+        $values = is_array($value) ? $value : [$value];
+        return array_values(array_unique(array_filter(array_map(
+            static fn (mixed $item): string => strtolower(ltrim(trim((string) $item), '.')),
+            $values
+        ), static fn (string $item): bool => $item !== '')));
     }
 
     /**
-     * Render the preview for existing files.
-     *
-     * @return string
+     * @param array $options
+     * @return void
+     * @throws TypeException
      */
-    protected function renderPreview(): string
+    private function validateConfiguration(array $options): void
     {
-        if (is_array($this->value)) {
-            $value = $this->value['error'] ? null : htmlentities(basename($this->value['name']));
-        } else {
-            $value = htmlentities(basename($this->value));
+        if (isset($options['max-size']) && (! is_int($options['max-size']) || $options['max-size'] <= 0)) {
+            throw new TypeException('The `max-size` option must be a positive integer measured in bytes.');
         }
 
-        return <<<HTML
-<i class="icon-file fileinput-exists"></i> <span class="fileinput-preview">$value</span>
-HTML;
+        foreach (['mime-types', 'extensions'] as $option) {
+            if (isset($options[$option]) && ! is_string($options[$option]) && ! is_array($options[$option])) {
+                throw new TypeException(sprintf('The `%s` option must be a string or array.', $option));
+            }
+        }
     }
 
-    /**
-     * Render the select button
-     *
-     * @return string
-     */
-    protected function renderSelectButton(): string
+    private function buildAcceptAttribute(array $options): ?string
     {
-        $attr = $this->attr->renderOnly(['name', 'multiple']);
-
-        $buttonSelect = htmlentities($this->getOption('select-button') ?: 'Select');
-        $buttonChange = htmlentities($this->getOption('change-button') ?: 'Change');
-
-        return <<<HTML
-<span class="btn btn-default btn-file"><span class="fileinput-new">$buttonSelect</span><span class="fileinput-exists">$buttonChange</span><input type="file" $attr /></span> 
-HTML;
-    }
-
-    /**
-     * Render the remove button
-     *
-     * @return string|null
-     */
-    protected function renderRemoveButton(): ?string
-    {
-        $buttonRemove = htmlentities($this->getOption('remove-button') ?: 'Remove');
-        if (!$buttonRemove) {
-            return null;
+        $mimeTypes = $this->normalizedList($options['mime-types'] ?? null);
+        if ($mimeTypes !== []) {
+            return implode(',', $mimeTypes);
         }
 
-        return <<<HTML
-<button class="btn btn-default fileinput-exists" data-dismiss="fileinput">$buttonRemove</button>
-HTML;
+        $extensions = $this->normalizedList($options['extensions'] ?? null);
+        return $extensions === [] ? null : implode(',', array_map(
+            static fn (string $extension): string => '.' . $extension,
+            $extensions
+        ));
     }
 }

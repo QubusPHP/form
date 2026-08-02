@@ -29,16 +29,14 @@ use Qubus\Form\FormBuilder\Fieldset;
 use Qubus\Form\FormBuilder\Group;
 use Qubus\Form\FormBuilder\Hyperlink;
 use Qubus\Form\FormBuilder\Input;
+use Qubus\Form\FormBuilder\FileInput;
+use Qubus\Form\FormBuilder\ImageInput;
 use Qubus\Form\FormBuilder\Label;
 use Qubus\Form\FormBuilder\Legend;
 use Qubus\Form\FormBuilder\Select;
 use Qubus\Form\FormBuilder\Span;
 use Qubus\Form\FormBuilder\Textarea;
-use ReflectionClass;
-use ReflectionException;
 
-use function array_slice;
-use function func_get_args;
 use function sprintf;
 
 use const UPLOAD_ERR_CANT_WRITE;
@@ -75,6 +73,11 @@ class FormBuilder
         'error:maxlength'   => "Please shorten this text to {{maxlength}} characters or less",
         'error:pattern'     => "Please match the requested format",
         'error:same'        => "Please match the value of {{other}}",
+        'error:match'       => "Please match the requested value",
+        'error:choice'      => "Please select a valid choice",
+        'error:max-size'    => "The uploaded file exceeds the maximum size of {{max-size}} bytes.",
+        'error:mime-type'   => "The uploaded file type is not allowed.",
+        'error:extension'   => "The uploaded file extension is not allowed.",
         'error:upload'      => [
             UPLOAD_ERR_INI_SIZE => "The uploaded file exceeds the upload_max_filesize directive in php.ini.",
             UPLOAD_ERR_FORM_SIZE
@@ -110,7 +113,8 @@ class FormBuilder
         'boolean'  => [Input::class, ['type' => 'checkbox']],
         'text'     => [Input::class, ['type' => 'text']],
         'hidden'   => [Input::class, ['type' => 'hidden']],
-        'file'     => [Input::class, ['type' => 'file']],
+        'file'     => [FileInput::class],
+        'image'    => [ImageInput::class],
         'color'    => [Input::class, ['type' => 'color']],
         'number'   => [Input::class, ['type' => 'number']],
         'decimal'  => [Input::class, ['type' => 'text'], ['pattern' => '-?\d+(\.\d+)?']],
@@ -122,6 +126,10 @@ class FormBuilder
         'week'     => [Input::class, ['type' => 'week']],
         'url'      => [Input::class, ['type' => 'url']],
         'email'    => [Input::class, ['type' => 'email']],
+        'password' => [Input::class, ['type' => 'password']],
+        'tel'      => [Input::class, ['type' => 'tel']],
+        'search'   => [Input::class, ['type' => 'search']],
+        'submit'   => [Button::class, ['description' => 'Submit'], ['type' => 'submit']],
     ];
 
     /**
@@ -134,6 +142,7 @@ class FormBuilder
         'validation' => SimpleValidation::class,
         'tidy'       => Tidy::class,
         'indent'     => Dindent::class,
+        'bootstrap'  => \Qubus\Form\FormBuilder\Decorator\Bootstrap::class,
     ];
 
     /**
@@ -171,21 +180,23 @@ class FormBuilder
      * Create a form decorator.
      *
      * @param string $type Decorator type
-     * @param mixed $_ Additional arguments are passed to the constructor.
+     * @param mixed ...$args Additional arguments are passed to the constructor.
      * @return Decorator
      * @throws TypeException
-     * @throws ReflectionException
      */
-    public static function decorator($type): Decorator
+    public static function decorator(string $type, mixed ...$args): Decorator
     {
         if (! isset(static::$decorators[$type])) {
             throw new TypeException(sprintf('Unknown decorator `%s`.', $type));
         }
 
         $class = static::$decorators[$type];
-        $args = array_slice(func_get_args(), 1);
+        return new $class(...$args);
+    }
 
-        $refl = new ReflectionClass($class);
-        return $refl->newInstanceArgs($args);
+
+    public static function create(array $options = [], array $attributes = []): Form
+    {
+        return new Form($options, $attributes);
     }
 }

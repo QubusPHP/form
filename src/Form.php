@@ -15,11 +15,15 @@ declare(strict_types=1);
 
 namespace Qubus\Form;
 
+use JsonException;
+use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
 use Qubus\Form\FormBuilder\Group;
+use Random\RandomException;
 
-use function base_convert;
+use function bin2hex;
+use function random_bytes;
 use function strtolower;
-use function uniqid;
 
 /**
  * Representation of an HTML <form>.
@@ -31,6 +35,10 @@ class Form extends Group
 {
     /** @var string */
     public const string TAGNAME = 'form';
+
+    private ?string $csrfToken = null;
+
+    private string $csrfField = '_token';
 
     /**
      * @param array $options Element options
@@ -53,13 +61,15 @@ class Form extends Group
 
     /**
      * Get unique identifier.
+     *
+     * @throws RandomException
      */
     public function getId(): string
     {
         if (! isset($this->options['id'])) {
             $this->options['id'] = isset($this->options['name']) ?
             $this->options['name'] . '-form' :
-            base_convert(uniqid(), 16, 36);
+            'form-' . bin2hex(random_bytes(6));
         }
 
         return $this->options['id'];
@@ -69,18 +79,67 @@ class Form extends Group
      * Check if method matches and apply $_POST or $_GET parameters.
      *
      * @param bool $apply Set values using $_POST or $_GET parameters
+     * @param array|null $server
+     * @param array|null $query
+     * @param array|null $body
+     * @param array|null $files
      * @return bool
+     * @throws JsonException
      */
-    public function isSubmitted(bool $apply = true): bool
-    {
-        $method = strtolower($_SERVER['REQUEST_METHOD']);
-        if ($method !== strtolower($this->getAttr('method'))) {
+    public function isSubmitted(
+        bool $apply = true,
+        ?array $server = null,
+        ?array $query = null,
+        ?array $body = null,
+        ?array $files = null
+    ): bool {
+        $server ??= $_SERVER;
+        $method = strtolower((string) ($server['REQUEST_METHOD'] ?? ''));
+        $formMethod = strtolower((string) $this->getAttr('method'));
+
+        if ($method === '' || ! in_array($formMethod, ['get', 'post'], true) || $method !== $formMethod) {
+            return false;
+        }
+
+        $csrfData = $method === 'get' ? ($query ?? $_GET) : ($body ?? $_POST);
+        if (
+            $this->csrfToken !== null
+            && ! hash_equals($this->csrfToken, (string) ($csrfData[$this->csrfField] ?? ''))
+        ) {
             return false;
         }
 
         if ($apply) {
-            $this->setValues($method === 'GET' ? $_GET : $_POST + $_FILES);
+            $query ??= $_GET;
+            $body ??= $_POST;
+            $files ??= $_FILES;
+            $this->setValues($method === 'get' ? $query : array_replace($body, $files));
         }
         return true;
+    }
+
+    /**
+     * @throws TypeException
+     * @throws RandomException
+     * @throws Exception
+     */
+    public function csrf(string $token, string $field = '_token'): static
+    {
+        if ($token === '' || $field === '') {
+            throw new \InvalidArgumentException('CSRF token and field name must not be empty.');
+        }
+
+        $this->csrfToken = $token;
+        $this->csrfField = $field;
+        $existing = $this->get($field);
+        if ($existing instanceof \Qubus\Form\FormBuilder\Control) {
+            $existing->setValue($token);
+        } else {
+            $control = $this->field('hidden', $field);
+            assert($control instanceof \Qubus\Form\FormBuilder\Control);
+            $control->setValue($token);
+        }
+
+        return $this;
     }
 }

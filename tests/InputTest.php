@@ -12,12 +12,11 @@
 
 declare(strict_types=1);
 
-namespace Qubus\Tests\Form;
+namespace Qubus\Form\Tests;
 
 use DateTime;
 use PHPUnit\Framework\TestCase;
 use Qubus\Exception\Data\TypeException;
-use Qubus\Form\FormBuilder\Control;
 use Qubus\Form\FormBuilder\Input;
 
 use function json_encode;
@@ -193,7 +192,7 @@ class InputTest extends TestCase
     public function testGetValue()
     {
         $ret = $this->input->setValue('bar99');
-        $this->assertSame($this->input->getValue(), $ret);
+        $this->assertSame($this->input, $ret);
         $this->assertSame('bar99', $this->input->getValue());
         $this->assertSame('bar99', $this->input->getAttr('value'));
 
@@ -221,8 +220,8 @@ class InputTest extends TestCase
         echo "\n";
 
         $html = <<<HTML
-<div id="">
-<label id="" for="inputEmail">Email</label>
+<div>
+<label for="inputEmail">Email</label>
 <input type="text" name="email" id="inputEmail">
 </div>
 HTML;

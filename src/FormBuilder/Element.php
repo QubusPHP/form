@@ -16,16 +16,16 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 use Closure;
-use DateTime;
+use DateTimeInterface;
+use JsonException;
 use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
 use Qubus\Form\Form;
 use Qubus\Form\FormBuilder;
+use Random\RandomException;
 
 use function array_merge;
-use function base_convert;
-use function call_user_func_array;
-use function func_get_args;
+use function bin2hex;
 use function is_a;
 use function is_array;
 use function is_string;
@@ -37,8 +37,9 @@ use function str_replace;
 use function strtr;
 use function substr;
 use function trigger_error;
+use function trim;
 use function ucwords;
-use function uniqid;
+use function random_bytes;
 
 use const E_USER_WARNING;
 
@@ -61,40 +62,49 @@ abstract class Element
      * Overwrite element types for factory method.
      * Only if this is the builder element.
      *
-     * @var array
+     * @var array<string, array{
+     *      0: string,
+     *      1?: array<string, mixed>,
+     *      2?: array<string, mixed>
+     *  }>
      */
     protected array $customTypes = [];
 
     /**
      * Element of which this is a component of.
      */
-    protected $componentOf = null;
+    protected ?Element $componentOf = null;
 
     /**
      * Parent element
      */
-    protected $parent = null;
+    protected ?Group $parent = null;
 
     /**
      * Decorators
      *
-     * @var Decorator[]
+     * @var list<Decorator>
      */
     protected array $decorators = [];
 
     /**
      * Element options
      *
-     * @var array
+     * @var array<string, mixed>
      */
     protected array $options = [];
 
     /**
-     * HTML attributes
+     * Error message
      *
-     * @var Attr[]
+     * @var null|string
      */
-    public Attr|array $attr = [];
+    protected ?string $error = null;
+
+    /**
+     * HTML attributes
+     */
+    public Attr $attr;
 
     /**
      * The HTML content
@@ -104,45 +114,46 @@ abstract class Element
     protected string|Closure|null $content = null;
 
     /**
-     * @param array $options  Element options
-     * @param array $attr     HTML attributes
+     * @param array<string, mixed> $options Element options
+     * @param array<string, mixed> $attr    HTML attributes
      */
     public function __construct(array $options = [], array $attr = [])
     {
-        if (! isset($attr['id'])) {
-            $attr['id'] = function () {
-                return $this->getId();
-            };
+        if (! array_key_exists('id', $attr)) {
+            $attr['id'] = fn (): ?string => $this->getOption('id') === false ? null : $this->getId();
         }
 
-        $this->options = array_merge($options, $this->options, ['decorate' => true]);
+        $this->options = array_merge(
+            ['decorate' => true],
+            $this->options,
+            $options
+        );
+
         foreach ($this->options as $key => $value) {
             if (! isset($value)) {
                 unset($this->options[$key]);
             }
         }
 
-        if ($this->attr instanceof Attr) {
-            $attr__ = $this->attr->getArrayCopy();
-        } else {
-            $attr__ = $this->attr;
-        }
+        $existingAttributes = isset($this->attr)
+        ? $this->attr->getArrayCopy()
+        : [];
 
-        $this->attr = new Attr(array_merge($attr + $attr__));
+        $this->attr = new Attr(array_merge($existingAttributes, $attr));
     }
 
     /**
      * Add a decorator to the element.
      *
-     * @param string|Decorator $decorator  Decorator object or name
-     * @param mixed            $_          Additional arguments are passed to the constructor
-     * @return Element  $this
+     * @param string|Decorator $decorator Decorator object or name
+     * @param mixed $args Additional arguments passed to the decorator factory.
+     * @return static
+     * @throws TypeException
      */
-    public function addDecorator(string|Decorator $decorator): self
+    public function addDecorator(string|Decorator $decorator, mixed ...$args): static
     {
-        if (! $decorator instanceof Decorator) {
-            $args = func_get_args();
-            $decorator = call_user_func_array([FormBuilder::class, 'decorator'], $args);
+        if (!$decorator instanceof Decorator) {
+            $decorator = FormBuilder::decorator($decorator, ...$args);
         }
 
         $decorator->apply($this, false);
@@ -154,9 +165,9 @@ abstract class Element
     /**
      * Apply decorators from parent
      *
-     * @param Group $parent
+     * @param Element $parent
      */
-    protected function applyDeepDecorators(Group $parent): void
+    protected function applyDeepDecorators(Element $parent): void
     {
         if ($this->getOption('decorate') === false) {
             return;
@@ -172,14 +183,14 @@ abstract class Element
     /**
      * Get all decorators
      *
-     * @return Decorator[]
+     * @return list<Decorator>
      */
     public function getDecorators(): array
     {
         $decorators = $this->decorators;
 
-        if ($this->getOption('decorate') !== false && $this->getParent()) {
-            foreach ($this->getParent()->getDecorators() as $decorator) {
+        if ($this->getOption('decorate') !== false && $this->parent !== null) {
+            foreach ($this->parent->getDecorators() as $decorator) {
                 if ($decorator->isDeep()) {
                     $decorators[] = $decorator;
                 }
@@ -192,26 +203,30 @@ abstract class Element
     /**
      * Convert custom (form specific) type to general factory type.
      *
-     * @param string $type    (in/out) Element type
-     * @param array  $options (in/out) Element options
-     * @param array  $attr    (in/out) HTML attributes
+     * @param string $type Element type
+     * @param array<string, mixed> $options Element options
+     * @param array<string, mixed> $attr HTML attributes
      */
-    protected function convertCustomType(&$type, array &$options, array &$attr = []): void
+    protected function convertCustomType(string &$type, array &$options, array &$attr = []): void
     {
-        if (isset($this->builder)) {
+        if ($this->builder !== null) {
             $this->builder->convertCustomType($type, $options, $attr);
             return;
         }
 
-        if (isset($this->customTypes[$type])) {
-            $custom = $this->customTypes[$type];
-            $type = $custom[0];
-            if (isset($custom[1])) {
-                $options = $custom[1] + $options;
-            }
-            if (isset($custom[2])) {
-                $attr = $custom[2] + $attr;
-            }
+        if (!isset($this->customTypes[$type])) {
+            return;
+        }
+
+        $custom = $this->customTypes[$type];
+        $type = $custom[0];
+
+        if (isset($custom[1])) {
+            $options = $custom[1] + $options;
+        }
+
+        if (isset($custom[2])) {
+            $attr = $custom[2] + $attr;
         }
     }
 
@@ -219,35 +234,33 @@ abstract class Element
      * Factory method
      *
      * @param string $type Element type
-     * @param array $options Element options
-     * @param array $attr HTML attributes
+     * @param array<string, mixed> $options Element options
+     * @param array<string, mixed> $attr HTML attributes
      * @return Element
      * @throws TypeException
      * @throws Exception
      */
     public function build(string $type, array $options = [], array $attr = []): Element
     {
-        if (isset($this->builder)) {
+        if ($this->builder !== null) {
             return $this->builder->build($type, $options, $attr);
         }
 
         $this->convertCustomType($type, $options, $attr);
 
-        if (is_string($type) && $type[0] === ':') {
-            $method = 'build' . str_replace(
-                ' ',
-                '',
-                ucwords(preg_replace('/[^a-zA-Z0-9]/', ' ', substr($type, 1)))
-            );
-            if (! method_exists($this, $method)) {
+        if ($type !== '' && $type[0] === ':') {
+            $methodSuffix = preg_replace('/[^a-zA-Z0-9]/', ' ', substr($type, 1)) ?? '';
+            $method = 'build' . str_replace(' ', '', ucwords($methodSuffix));
+
+            if (!method_exists($this, $method)) {
                 throw new Exception(
-                    sprintf(
-                        'Unknown field `%s`.',
-                        substr($type, 1)
-                    )
+                    sprintf('Unknown field `%s`.', substr($type, 1))
                 );
             }
-            return $this->$method(null, $options, $attr);
+
+            /** @var Element $built */
+            $built = $this->{$method}(null, $options, $attr);
+            return $built;
         }
 
         $element = FormBuilder::element($type, $options, $attr);
@@ -259,12 +272,13 @@ abstract class Element
     /**
      * Get the form to which this element is added.
      *
-     * @return Group|Element|Form|null
+     * @return Form|null
      */
-    public function getForm(): Group|Element|Form|null
+    public function getForm(): ?Form
     {
-        $parent = $this->componentOf ?: $this->getParent();
-        while ($parent && ! $parent instanceof Form) {
+        $parent = $this->componentOf ?? $this->parent;
+
+        while ($parent !== null && !$parent instanceof Form) {
             $parent = $parent->getParent();
         }
 
@@ -274,13 +288,15 @@ abstract class Element
     /**
      * Set element of which this a component of
      *
-     * @return Element $this
+     * @param Element $element
+     * @return static
      */
     protected function asComponentOf(Element $element): static
     {
         $this->componentOf = $element;
-        if (! isset($this->builder)) {
-            $this->builder = $element->builder ?: $element;
+
+        if ($this->builder === null) {
+            $this->builder = $element->builder ?? $element;
         }
 
         return $this;
@@ -293,33 +309,34 @@ abstract class Element
      */
     public function isComponent(): bool
     {
-        return isset($this->componentOf);
+        return $this->componentOf !== null;
     }
 
     /**
      * Set parent element
      *
-     * @return Element $this
+     * @param Group $parent
+     * @return static
      * @throws Exception
+     * @throws RandomException
      */
-    protected function setParent(Element $parent): static
+    protected function setParent(Group $parent): static
     {
         if ($parent === $this) {
             throw new Exception(
                 sprintf(
                     "Parent can't be element itself for `%s`.",
-                    $this->getName()
+                    $this->getName() ?? ''
                 )
             );
         }
 
-        if (isset($this->parent)) {
-            $this->parent->remove($this);
-        }
+        $this->parent?->remove($this);
 
         $this->parent = $parent;
-        if (! isset($this->builder)) {
-            $this->builder = $parent->builder ?: $parent;
+
+        if ($this->builder === null) {
+            $this->builder = $parent->builder ?? $parent;
         }
 
         return $this;
@@ -328,9 +345,9 @@ abstract class Element
     /**
      * Return parent element
      *
-     * @return Group|null
+     * @return Element|Group|null
      */
-    public function getParent(): ?Group
+    public function getParent(): Element|Group|null
     {
         return $this->parent;
     }
@@ -338,9 +355,9 @@ abstract class Element
     /**
      * Get parent or element of which this is an component.
      *
-     * @return Element|Group|null
+     * @return Element|null
      */
-    public function end(): Element|Group|null
+    public function end(): Element|null
     {
         return $this->componentOf ?: $this->getParent();
     }
@@ -349,19 +366,24 @@ abstract class Element
      * Get element id.
      *
      * @return string
+     * @throws RandomException
      */
     public function getId(): string
     {
-        if (! isset($this->options['id'])) {
+        if (!array_key_exists('id', $this->options)) {
             $form = $this->getForm();
 
-            if ($form) {
+            if ($form !== null) {
                 $name = $this->getName();
-                $id = $this->getForm()->getId() . '-' . ($name ?
-                    preg_replace('/[^\w\-]/', '', strtr($name, '[.', '--')) :
-                    base_convert(uniqid(), 16, 32));
+
+                if ($name !== null && $name !== '') {
+                    $sanitized = preg_replace('/[^\w-]/', '', strtr($name, '[.', '--')) ?? '';
+                    $id = $form->getId() . '-' . $sanitized;
+                } else {
+                    $id = 'field-' . bin2hex(random_bytes(6));
+                }
             } else {
-                $id = base_convert(uniqid(), 16, 32);
+                $id = 'field-' . bin2hex(random_bytes(6));
             }
 
             $this->options['id'] = $id;
@@ -373,19 +395,21 @@ abstract class Element
     /**
      * Return the name of the control.
      *
-     * @return bool|string|null
+     * @return string|null
      */
-    public function getName(): bool|string|null
+    public function getName(): ?string
     {
-        return $this->getOption('name');
+        $name = $this->getOption('name');
+
+        return is_string($name) ? $name : null;
     }
 
     /**
      * Set HTML attribute(s).
      *
-     * @param array|string $attr   Attribute name or assoc array with attributes
+     * @param array<string, mixed>|string $attr   Attribute name or assoc array with attributes
      * @param mixed|null $value
-     * @return Element $this
+     * @return static
      */
     final public function setAttr(array|string $attr, mixed $value = null): static
     {
@@ -393,14 +417,35 @@ abstract class Element
         return $this;
     }
 
+    public function attributes(array $attributes): static
+    {
+        return $this->setAttr($attributes);
+    }
+
+    public function option(string $name, mixed $value): static
+    {
+        return $this->setOption($name, $value);
+    }
+
+    public function options(array $options): static
+    {
+        return $this->setOption($options);
+    }
+
+    public function classes(array|string $classes): static
+    {
+        return $this->addClass($classes);
+    }
+
     /**
      * Get an HTML attribute(s).
      * All attributes will be cased to their string representation.
      *
      * @param string|null $attr Attribute name, omit to get all attributes
-     * @return mixed
+     * @return array|string
+     * @throws JsonException
      */
-    final public function getAttr(?string $attr = null): mixed
+    final public function getAttr(?string $attr = null): array|string
     {
         return $this->attr->get($attr);
     }
@@ -410,6 +455,7 @@ abstract class Element
      *
      * @param string $class
      * @return bool
+     * @throws JsonException
      */
     final public function hasClass(string $class): bool
     {
@@ -419,8 +465,8 @@ abstract class Element
     /**
      * Add a class
      *
-     * @param array|string $class  Multiple classes may be specified as array or using a space
-     * @return Element $this
+     * @param array<int, string>|string $class  Multiple classes may be specified as array or using a space
+     * @return static
      */
     final public function addClass(array|string $class): static
     {
@@ -431,8 +477,9 @@ abstract class Element
     /**
      * Remove a class
      *
-     * @param array|string $class  Multiple classes may be specified as array or using a space
-     * @return Element $this
+     * @param array<int, string>|string $class Multiple classes may be specified as array or using a space
+     * @return static
+     * @throws JsonException
      */
     public function removeClass(array|string $class): static
     {
@@ -443,32 +490,37 @@ abstract class Element
     /**
      * Set an option or array with options
      *
-     * @param array|string $option  Option name or array with options
+     * @param array<string, mixed>|string $option  Option name or array with options
      * @param mixed|null $value
-     * @return Element $this
+     * @return static
      */
     public function setOption(array|string $option, mixed $value = null): static
     {
-        if ($option === 'decorate' && $this->getParent()) {
+        if ($option === 'decorate' && $this->parent !== null) {
             $name = $this->getName();
+
             trigger_error(
                 sprintf(
                     "You should set the 'decorate' option before adding %s to a form or group.",
-                    $name ? "element '$name'" : "an element"
+                    $name !== null && $name !== '' ? "element '$name'" : 'an element'
                 ),
                 E_USER_WARNING
             );
         }
 
         if (is_array($option)) {
-            foreach ($option as $key => $value) {
-                if (! isset($value)) {
+            foreach ($option as $key => $optionValue) {
+                if ($optionValue === null) {
                     unset($this->options[$key]);
                 } else {
-                    $this->options[$key] = $value;
+                    $this->options[$key] = $optionValue;
                 }
             }
-        } elseif (! isset($value)) {
+
+            return $this;
+        }
+
+        if ($value === null) {
             unset($this->options[$option]);
         } else {
             $this->options[$option] = $value;
@@ -485,30 +537,30 @@ abstract class Element
      */
     public function getOption(string $option): mixed
     {
-        if (isset($this->options[$option])) {
+        if (array_key_exists($option, $this->options)) {
             return $this->options[$option];
         }
 
-        if (isset($this->parent)) {
-            return $this->parent->getOption($option, true);
-        }
-        if (isset(FormBuilder::$options[$option])) {
-            return FormBuilder::$options[$option];
+        if ($this->parent !== null) {
+            return $this->parent->getOption($option);
         }
 
-        return null; // not found
+        return FormBuilder::$options[$option] ?? null;
     }
 
     /**
      * Get all options.
      * Bubbles to combine options of parent/ancestors.
      *
-     * @return array
+     * @return array<string, mixed>
      */
     public function getOptions(): array
     {
-        $defaults = isset($this->parent) ? $this->parent->getOptions() : FormBuilder::$options;
-        return array_merge($this->options, $defaults);
+        $defaults = $this->parent !== null
+        ? $this->parent->getOptions()
+        : FormBuilder::$options;
+
+        return array_merge($defaults, $this->options);
     }
 
     /**
@@ -522,7 +574,6 @@ abstract class Element
 
         $valid = $this->validate();
 
-        // Apply changes to options
         foreach ($this->getDecorators() as $decorator) {
             $valid = $decorator->validate($this, $valid);
         }
@@ -543,10 +594,10 @@ abstract class Element
     /**
      * Set element content
      *
-     * @param Closure|string $content Content as HTML
-     * @return $this
+     * @param Closure|string|null $content Content as HTML
+     * @return static
      */
-    public function setContent(Closure|string $content): static
+    public function setContent(Closure|string|null $content = null): static
     {
         $this->content = $content;
         return $this;
@@ -559,7 +610,7 @@ abstract class Element
      */
     final public function getContent(): ?string
     {
-        $content = $this->renderContent();
+        $content = $this->renderContent() ?? '';
 
         foreach ($this->getDecorators() as $decorator) {
             $content = $decorator->renderContent($this, $content);
@@ -575,11 +626,12 @@ abstract class Element
      */
     protected function renderContent(): ?string
     {
-        if (! isset($this->content)) {
+        if ($this->content === null) {
             return null;
         }
 
         $content = $this->content;
+
         if ($content instanceof Closure) {
             $content = $content();
         }
@@ -591,19 +643,27 @@ abstract class Element
      * Render the element
      *
      * @return string
+     * @throws JsonException
+     * @throws TypeException
      */
     protected function render(): string
     {
+        /** @phpstan-ignore-next-line */
         $tagname = $this::TAGNAME;
-        return "<{$tagname} {$this->attr}>" . $this->getContent() . "</{$tagname}>";
+
+        $attributes = $this->attr->render();
+        return '<' . $tagname . ($attributes !== '' ? ' ' . $attributes : '') . '>'
+        . $this->getContent() . '</' . $tagname . '>';
     }
 
     /**
      * Render the element to HTML.
      *
      * @return string
+     * @throws JsonException
+     * @throws TypeException
      */
-    final public function toHTML(): string
+    final public function toHtml(): string
     {
         $html = $this->render();
 
@@ -618,10 +678,11 @@ abstract class Element
      * Render the element to HTML.
      *
      * @return string
+     * @throws JsonException
      */
     final public function __toString()
     {
-        return $this->toHTML();
+        return $this->toHtml();
     }
 
     /**
@@ -632,33 +693,42 @@ abstract class Element
      */
     public function parse(string $message): string
     {
-        return preg_replace_callback('/{{\s*([^}])++\s*}}/', [$this, 'resolvePlaceholder'], $message);
+        $result = preg_replace_callback(
+            '/{{\s*([^}]+)\s*}}/',
+            [$this, 'resolvePlaceholder'],
+            $message
+        );
+
+        return $result ?? $message;
     }
 
     /**
      * Get a value for a placeholder
      *
-     * @param string|array $var
+     * @param array<int, string>|string $var
      * @return string
+     * @throws JsonException
      */
     protected function resolvePlaceholder(string|array $var): string
     {
-        // preg_replace callback
         if (is_array($var)) {
-            $var = $var[1];
+            $var = $var[1] ?? '';
         }
 
         $value = $this->getOption($var);
-        if (! isset($value)) {
+
+        if ($value === null) {
             $value = $this->getAttr($var);
         }
 
         if ($value instanceof Control) {
-            return $value->getValue();
+            return (string) $value->getValue();
         }
-        if ($value instanceof DateTime) {
-            return date('%x', $value->getTimestamp());
+
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('Y-m-d');
         }
+
         return (string) $value;
     }
 
@@ -668,6 +738,9 @@ abstract class Element
      *
      * @param string $type
      * @return Element
+     * @throws Exception
+     * @throws TypeException
+     * @throws JsonException
      */
     public function convertTo(string $type): Element|static
     {
@@ -675,38 +748,63 @@ abstract class Element
         $attr = [];
         $this->convertCustomType($type, $options, $attr);
 
-        if (isset(FormBuilder::$elements[$type]) && is_a($this, FormBuilder::$elements[$type][0])) {
+        if (
+                isset(FormBuilder::$elements[$type]) &&
+                isset(FormBuilder::$elements[$type][0]) &&
+                is_string(FormBuilder::$elements[$type][0]) &&
+                is_a($this, FormBuilder::$elements[$type][0])
+        ) {
             return $this;
         }
 
-        try {
-            $new = $this->build($type);
-        } catch (TypeException | Exception $e) {
-            die($e->getMessage());
-        }
+        $new = $this->build($type);
 
-        foreach ($this as $prop => $value) {
+        foreach (get_object_vars($this) as $prop => $value) {
             $new->{$prop} = $value;
         }
 
         $new->setOption($options);
         $new->setAttr($attr);
-
         $new->onClone();
 
-        if (isset($this->parent)) {
+        if ($this->parent !== null) {
             foreach ($this->parent->children as &$child) {
                 if ($child === $this) {
                     $child = $new;
+                    break;
                 }
             }
+            unset($child);
         }
 
         return $new;
     }
 
     /**
-     * Magic method called after cloning element
+     * Set the error message.
+     *
+     * @param string $error  The error message
+     * @return void
+     */
+    public function setError(string $error): void
+    {
+        $this->error = trim($this->parse($error));
+    }
+
+    /**
+     * Get the error message (after validation).
+     *
+     * @return string|null
+     */
+    public function getError(): string|null
+    {
+        return $this->error;
+    }
+
+    /**
+     * Magic method called after cloning element.
+     *
+     * @throws JsonException
      */
     public function __clone()
     {
@@ -714,26 +812,46 @@ abstract class Element
     }
 
     /**
-     * Method called after cloning on copying element
+     * Method called after cloning on copying element.
+     *
+     * @throws JsonException
      */
     protected function onClone(): void
     {
-        foreach ($this as &$value) {
+        foreach (get_object_vars($this) as $prop => $value) {
             if ($value instanceof Closure) {
-                $value->bindTo($this);
+                $this->{$prop} = $value->bindTo($this, static::class) ?? $value;
             }
         }
 
-        foreach ($this->attr as &$value) {
+        foreach ($this->attr as $key => $value) {
             if ($value instanceof Closure) {
-                $value->bindTo($this);
+                $this->attr[$key] = $value->bindTo($this, static::class) ?? $value;
             }
         }
 
-        foreach ($this->attr['class'] as &$value) {
-            if ($value instanceof Closure) {
-                $value->bindTo($this);
+        $classes = $this->attr->get('class') ?: null;
+        if (is_array($classes)) {
+            foreach ($classes as $index => $value) {
+                if ($value instanceof Closure) {
+                    $classes[$index] = $value->bindTo($this, static::class) ?? $value;
+                }
             }
+
+            $this->attr['class'] = $classes;
         }
+    }
+
+    /**
+     * Add a child to the group.
+     *
+     * @param string|Element $child
+     * @param array $options Element options
+     * @param array $attr HTML attributes
+     * @return static
+     */
+    public function add(Element|string $child, array $options = [], array $attr = []): static
+    {
+        return $this;
     }
 }

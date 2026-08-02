@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
 
@@ -46,7 +47,11 @@ trait Components
                 return $this->getOption('label') !== 'inside' ? $this->getId() : null;
             })
             ->setContent(function () {
-                return htmlentities($this->getDescription());
+                $description = $this instanceof Control
+                    ? $this->getLabelDescription()
+                    : $this->getDescription();
+
+                return htmlentities($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             });
 
         $this->newComponent('prepend', 'span')->setContent(function () {
@@ -93,8 +98,9 @@ trait Components
      *
      * @param string $name
      * @return Element|null
-     * @throws TypeException
      * @throws Exception
+     * @throws JsonException
+     * @throws TypeException
      */
     public function getComponent(string $name): ?Element
     {
@@ -109,8 +115,9 @@ trait Components
      * Get label component.
      *
      * @return Element
-     * @throws TypeException
      * @throws Exception
+     * @throws JsonException
+     * @throws TypeException
      */
     public function getLabel(): Element
     {
@@ -120,11 +127,12 @@ trait Components
     /**
      * Get the container component.
      *
-     * @return Group
-     * @throws TypeException
+     * @return Group|Element
      * @throws Exception
+     * @throws JsonException
+     * @throws TypeException
      */
-    public function getContainer(): Group
+    public function getContainer(): Group|Element
     {
         $type = $this->getOption('container') ?: 'group';
 
@@ -141,7 +149,9 @@ trait Components
      * Render the element to HTML.
      *
      * @return string
-     * @throws TypeException|Exception
+     * @throws Exception
+     * @throws TypeException
+     * @throws JsonException
      */
     public function render(): string
     {
@@ -150,7 +160,14 @@ trait Components
         // Label
         if ($this->getOption('label')) {
             if ($this->getOption('label') === 'inside') {
-                $el = $this->getLabel()->setContent($this->renderElement());
+                $el = $this->getLabel()->setContent(
+                    $this->renderElement() . ' '
+                    . htmlentities(
+                        $this instanceof Control ? $this->getLabelDescription() : $this->getDescription(),
+                        ENT_QUOTES | ENT_SUBSTITUTE,
+                        'UTF-8'
+                    )
+                );
             } else {
                 $container->add($this->getLabel());
             }
@@ -173,11 +190,13 @@ trait Components
         }
 
         // Error
+        //@phpstan-ignore function.alreadyNarrowedType
         if (method_exists($this, 'getError') && $this->getError()) {
             $container->add($this->getComponent('error'));
         }
 
         // Validation script
+        //@phpstan-ignore function.alreadyNarrowedType
         if (method_exists($this, 'getValidationScript')) {
             $container->add($this->getValidationScript());
         }

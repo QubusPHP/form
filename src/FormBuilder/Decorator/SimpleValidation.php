@@ -15,8 +15,8 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder\Decorator;
 
+use Qubus\Form\FormBuilder\Control;
 use Qubus\Form\FormBuilder\Decorator;
-use Qubus\Form\FormBuilder\Element;
 
 use function call_user_func;
 
@@ -40,18 +40,18 @@ class SimpleValidation extends Decorator
     /**
      * Modify the value
      *
-     * @param Element $element
+     * @param Control $element
      * @param mixed $isValid
      * @return mixed
      */
-    public function validation(Element $element, mixed $isValid): mixed
+    public function validation(Control $element, mixed $isValid): mixed
     {
         if (! $isValid) {
             return false;
         }
 
-        $message = null;
-        $isValid = call_user_func($this->callback, $value, $message);
+        $message = '';
+        $isValid = call_user_func($this->callback, $message);
 
         if (! $isValid) {
             $element->setError($message);

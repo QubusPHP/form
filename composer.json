@@ -13,23 +13,28 @@
     ],
     "require": {
         "php": ">=8.4",
-        "qubus/support": "^4"
+        "qubus/http": "^4",
+        "qubus/injector": "^4",
+        "qubus/support": "^4",
+        "qubus/validation": "^5",
+        "relay/relay": "^3"
     },
     "require-dev": {
         "qubus/qubus-coding-standard": "^2"
     },
     "autoload": {
         "psr-4": {
-            "Qubus\\Form\\": ""
+            "Qubus\\Form\\": "src"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Qubus\\Tests\\Form\\": "tests/"
+            "Qubus\\Form\\Tests\\": "tests/"
         }
     },
     "scripts": {
-        "test": "vendor/bin/pest --colors=always",
+        "qubestan": "phpstan analyse -l 5",
+        "test": "phpunit --testdox",
         "cs-check": "phpcs",
         "cs-fix": "phpcbf"
     },

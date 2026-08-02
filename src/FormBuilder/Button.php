@@ -16,7 +16,7 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 /**
- * Representation of an <button> element in a form.
+ * Representation of an `button` element in a form.
  *
  * @option string content      Content displayed within the button
  * @option string escape       HTML entity encode content (default is true)

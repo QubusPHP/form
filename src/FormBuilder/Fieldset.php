@@ -16,9 +16,9 @@ declare(strict_types=1);
 namespace Qubus\Form\FormBuilder;
 
 /**
- * Representation of an HTML <fieldset>.
+ * Representation of an HTML `fieldset`.
  *
- * @option legend  <legend> of the fieldset
+ * @option `legend` of the fieldset
  */
 class Fieldset extends Group
 {

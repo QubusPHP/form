@@ -15,12 +15,12 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
-
-use function htmlentities;
+use Qubus\Exception\Exception;
 
 /**
- * Representation of a <textarea> element.
+ * Representation of a `textarea` element.
  */
 class Textarea extends Control
 {
@@ -28,11 +28,16 @@ class Textarea extends Control
      * @param array $options Element options
      * @param array $attr HTML attributes
      * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attr = [])
     {
         if (! isset($attr['placeholder'])) {
             $attr['placeholder'] = fn () => $this->getOption('label') ? null : $this->getDescription();
+        }
+
+        foreach (['minlength', 'maxlength'] as $option) {
+            $attr[$option] ??= fn () => $this->getOption($option);
         }
 
         parent::__construct($options, $attr);
@@ -62,12 +67,19 @@ class Textarea extends Control
     }
 
     /**
-     * Render the <textarea>
+     * Render the `textarea`.
      *
      * @return string
+     * @throws JsonException
      */
     public function renderElement(): string
     {
-        return "<textarea {$this->attr}>" . htmlentities($this->getOption('value') ?? '') . "</textarea>";
+        $attributes = $this->attr->getRaw();
+        unset($attributes['value']);
+
+        $renderedAttributes = new Attr($attributes)->render();
+        return '<textarea' . ($renderedAttributes !== '' ? ' ' . $renderedAttributes : '') . '>'
+        . htmlspecialchars((string) ($this->getValue() ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+        . '</textarea>';
     }
 }

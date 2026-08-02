@@ -15,7 +15,9 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use JsonException;
 use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
 
 use function array_merge;
 use function htmlentities;
@@ -25,9 +27,9 @@ use function is_array;
 use function sprintf;
 
 /**
- * Representation of a <select> element.
+ * Representation of a `select` element.
  *
- * @option string placeholder  First <option> with empty value
+ * @option string placeholder  First `option` with empty value
  */
 class Select extends Choice
 {
@@ -35,6 +37,7 @@ class Select extends Choice
      * @param array $options Element options
      * @param array $attr HTML attributes
      * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attr = [])
     {
@@ -44,7 +47,8 @@ class Select extends Choice
             };
         }
 
-        return parent::__construct($options, $attr);
+        parent::__construct($options, $attr);
+        unset($this->attr['value']);
     }
 
     /**
@@ -61,21 +65,23 @@ class Select extends Choice
         $opts = $optsFirst = [];
 
         $placeholder = $this->getOption('placeholder');
-        if ($placeholder !== false) {
+        if ($placeholder !== false && $placeholder !== null) {
             $selected = ! isset($value) || $value === '';
-            $optsFirst[] = "<option value=\"\"" . ($selected ? ' selected' : '') . " disabled>"
-            . htmlentities($placeholder) . "</option>\n";
+            $optsFirst[] = '<option value=""' . ($selected ? ' selected' : '') . ' disabled>'
+            . htmlentities($placeholder) . '</option>';
         }
 
         foreach ($items as $key => $val) {
-            $selected = ! is_array($value) ? (string) $key === (string) $value : in_array($key, $value);
+            $selected = ! is_array($value)
+            ? (string) $key === (string) $value
+            : in_array((string) $key, array_map('strval', $value), true);
 
             $opt = sprintf(
-                '<option value="%s" %s>%s</option>',
-                htmlentities($key),
+                '<option value="%s"%s>%s</option>',
+                htmlspecialchars((string) $key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                 $selected ? ' selected' : '',
-                htmlentities($val)
-            ) . "\n";
+                htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+            );
 
             if ($selected && $selectedFirst) {
                 $optsFirst[] = $opt;
@@ -88,12 +94,15 @@ class Select extends Choice
     }
 
     /**
-     * Render the <select>
+     * Render the `select`.
      *
      * @return string
+     * @throws JsonException
      */
     public function renderElement(): string
     {
-        return "<select {$this->attr}>\n" . $this->getContent() . "\n</select>";
+        $attributes = $this->attr->render();
+        return '<select' . ($attributes !== '' ? ' ' . $attributes : '') . ">\n"
+        . $this->getContent() . "\n</select>";
     }
 }

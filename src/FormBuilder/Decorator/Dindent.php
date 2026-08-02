@@ -19,6 +19,7 @@ use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
 use Qubus\Form\FormBuilder\Decorator;
 use Qubus\Form\FormBuilder\Element;
+use Qubus\Form\FormBuilder\WithComponents;
 use Qubus\Support\Indenter;
 
 use function class_exists;
@@ -27,21 +28,21 @@ use function str_repeat;
 /**
  * Indent the HTML.
  *
- * @param int   spaces                The number of spaces.
- * @param array indentation_character Specify the indentation char(s), use instead of spaces.
- * @param bool  deep                  Whether to indent each individual child node.
+ * int   spaces                The number of spaces.
+ * array indentation_character Specify the indentation char(s), use instead of spaces.
+ * bool  deep                  Whether to indent each individual child node.
  */
 class Dindent extends Decorator
 {
     /**
      * Dindent options
      *
-     * @var array
+     * @var array<array-key, mixed>
      */
     protected array $options;
 
     /**
-     * @param array $options
+     * @param array<array-key, mixed> $options
      * @param bool $deep Indent each individual child
      * @throws Exception
      */
@@ -52,7 +53,7 @@ class Dindent extends Decorator
         }
 
         if (isset($options['spaces'])) {
-            $options += ['indentation_character' => str_repeat(' ', $options['spaces'])];
+            $options = ['indentation_character' => str_repeat($options['indentation_character'], $options['spaces'])];
         }
         $this->options = $options;
 
@@ -62,12 +63,12 @@ class Dindent extends Decorator
     /**
      * Render to HTML
      *
-     * @param Element $element
+     * @param Element|WithComponents $element
      * @param string $html Original rendered html
      * @return string
      * @throws TypeException
      */
-    public function render(Element $element, string $html): string
+    public function render(Element|WithComponents $element, string $html): string
     {
         $parser = new Indenter($this->options);
         return $parser->indent($html);

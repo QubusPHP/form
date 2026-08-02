@@ -17,6 +17,7 @@ namespace Qubus\Form\FormBuilder\Decorator;
 
 use Qubus\Form\FormBuilder\Decorator;
 use Qubus\Form\FormBuilder\Element;
+use Qubus\Form\FormBuilder\WithComponents;
 
 use function implode;
 use function tidy_parse_string;
@@ -52,11 +53,11 @@ class Tidy extends Decorator
     /**
      * Render to HTML.
      *
-     * @param Element $element
+     * @param Element|WithComponents $element
      * @param string $html     Original rendered html
      * @return string
      */
-    public function render(Element $element, string $html): string
+    public function render(Element|WithComponents $element, string $html): string
     {
         $tidy = tidy_parse_string($html, $this->config);
         $tidy->cleanRepair();

@@ -15,6 +15,9 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
+use Qubus\Exception\Data\TypeException;
+use Qubus\Exception\Exception;
+
 /**
  * Base class for a link or button.
  *
@@ -29,8 +32,10 @@ class Hyperlink extends Action
     public const string TAGNAME = 'a';
 
     /**
-     * @param array $options  Element options
-     * @param array $attr     HTML attributes
+     * @param array $options Element options
+     * @param array $attr HTML attributes
+     * @throws TypeException
+     * @throws Exception
      */
     public function __construct(array $options = [], array $attr = [])
     {
@@ -46,7 +51,7 @@ class Hyperlink extends Action
      * Set the URL of the link
      *
      * @param string $url
-     * @return Hyperlink $this
+     * @return static
      */
     public function setUrl(string $url): static
     {

@@ -15,14 +15,13 @@ declare(strict_types=1);
 
 namespace Qubus\Form\FormBuilder;
 
-use DateTimeInterface;
+use DateTimeImmutable;
+use JsonException;
+use Random\RandomException;
 
 use function addcslashes;
 use function array_filter;
-use function ctype_alpha;
-use function ctype_digit;
 use function ctype_xdigit;
-use function date_parse_from_format;
 use function implode;
 use function is_array;
 use function is_int;
@@ -33,7 +32,6 @@ use function preg_match;
 use function preg_replace_callback;
 use function str_replace;
 use function strlen;
-use function strpos;
 use function substr;
 use function ucwords;
 
@@ -54,8 +52,8 @@ trait BasicValidation
     {
         if ($this->getOption('required')) {
             $value = $this->getValue();
-            if ($value === null || $value === '') {
-                $this->error = $this->setError($this->getOption('error:required'));
+            if ($value === null || $value === '' || (is_array($value) && $value === [])) {
+                $this->setError($this->getOption('error:required'));
                 return false;
             }
         }
@@ -97,13 +95,13 @@ trait BasicValidation
         $value = $this->getValue();
 
         $minlength = $this->getOption('minlength') ?: $this->getOption('data-minlength');
-        if (isset($minlength) && $minlength !== false && strlen($value) > $minlength) {
+        if (isset($minlength) && $minlength !== false && strlen((string) $value) < $minlength) {
             $this->setError($this->getOption('error:minlength'));
             return false;
         }
 
         $maxlength = $this->getOption('maxlength');
-        if (isset($maxlength) && $maxlength !== false && strlen($value) > $maxlength) {
+        if (isset($maxlength) && $maxlength !== false && strlen((string) $value) > $maxlength) {
             $this->setError($this->getOption('error:maxlength'));
             return false;
         }
@@ -131,6 +129,7 @@ trait BasicValidation
      * Match value against another control.
      *
      * @return bool
+     * @throws RandomException
      */
     protected function validateMatch(): bool
     {
@@ -140,10 +139,10 @@ trait BasicValidation
         }
 
         if (! $other instanceof Control) {
-            $other = $this->getForm()->getElement($other);
+            $other = $this->getForm()?->get((string) $other);
         }
 
-        if ($this->getValue() !== $other->getValue()) {
+        if (! $other instanceof Control || $this->getValue() !== $other->getValue()) {
             $this->setError($this->getOption('error:match'));
             return false;
         }
@@ -167,7 +166,8 @@ trait BasicValidation
 
         // An error
         $errors = $this->getOption('error:upload');
-        $this->setError($errors[$value['error']]);
+        $errorCode = (int) $value['error'];
+        $this->setError($errors[$errorCode] ?? 'The file upload failed.');
         return false;
     }
 
@@ -210,7 +210,9 @@ trait BasicValidation
     protected function validateTypeNumber(): bool
     {
         $value = $this->getValue();
-        return is_int($value) || ctype_digit((string) $value);
+        return is_int($value)
+        || is_float($value)
+        || (is_string($value) && preg_match('/^-?(?:\d+|\d*\.\d+)$/D', $value) === 1);
     }
 
     /**
@@ -230,8 +232,7 @@ trait BasicValidation
      */
     protected function validateTypeDate(): bool
     {
-        $res = date_parse_from_format("Y-m-d", $this->getValue());
-        return $res['error_count'] === 0;
+        return $this->matchesDateFormat('Y-m-d', (string) $this->getValue());
     }
 
     /**
@@ -241,8 +242,7 @@ trait BasicValidation
      */
     protected function validateTypeDatetime(): bool
     {
-        $res = date_parse_from_format("Y-m-d\TH:i:s", $this->getValue());
-        return $res['error_count'] === 0;
+        return $this->matchesDateFormat('Y-m-d\TH:i:s', (string) $this->getValue());
     }
 
     /**
@@ -252,8 +252,9 @@ trait BasicValidation
      */
     protected function validateTypeDatetimeLocal(): bool
     {
-        $res = date_parse_from_format(DateTimeInterface::RFC3339, $this->getValue());
-        return $res['error_count'] === 0;
+        $value = (string) $this->getValue();
+        return $this->matchesDateFormat('Y-m-d\TH:i', $value)
+        || $this->matchesDateFormat('Y-m-d\TH:i:s', $value);
     }
 
     /**
@@ -263,8 +264,8 @@ trait BasicValidation
      */
     protected function validateTypeTime(): bool
     {
-        $res = date_parse_from_format("H:i:s", $this->getValue());
-        return $res['error_count'] === 0;
+        $value = (string) $this->getValue();
+        return $this->matchesDateFormat('H:i', $value) || $this->matchesDateFormat('H:i:s', $value);
     }
 
     /**
@@ -274,8 +275,7 @@ trait BasicValidation
      */
     protected function validateTypeMonth(): bool
     {
-        $res = date_parse_from_format("Y-m", $this->getValue());
-        return $res['error_count'] === 0;
+        return $this->matchesDateFormat('Y-m', (string) $this->getValue());
     }
 
     /**
@@ -285,8 +285,17 @@ trait BasicValidation
      */
     protected function validateTypeWeek(): bool
     {
-        $res = date_parse_from_format("o-\WW", $this->getValue());
-        return $res['error_count'] === 0;
+        return preg_match('/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/D', (string) $this->getValue()) === 1;
+    }
+
+    private function matchesDateFormat(string $format, string $value): bool
+    {
+        $date = DateTimeImmutable::createFromFormat('!' . $format, $value);
+        $errors = DateTimeImmutable::getLastErrors();
+
+        return $date !== false
+        && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+        && $date->format($format) === $value;
     }
 
     /**
@@ -296,9 +305,7 @@ trait BasicValidation
      */
     protected function validateTypeUrl(): bool
     {
-        $value = $this->getValue();
-        $pos = strpos($value, ':');
-        return $pos !== false && ctype_alpha(substr($value, 0, $pos));
+        return filter_var($this->getValue(), FILTER_VALIDATE_URL) !== false;
     }
 
     /**
@@ -308,7 +315,7 @@ trait BasicValidation
      */
     protected function validateTypeEmail(): bool
     {
-        return preg_match('/^[\w\-\.]+@[\w\-\.]+\w+$/', $this->getValue());
+        return filter_var($this->getValue(), FILTER_VALIDATE_EMAIL) !== false;
     }
 
     /**
@@ -328,8 +335,7 @@ trait BasicValidation
         }
 
         foreach ($this->getDecorators() as $decorator) {
-            if ($decorator->applyToValidationScript($this, $rules)) {
-            }
+            $decorator->applyToValidationScript($this, $rules);
         }
 
         return $this->generateValidationScript($rules);
@@ -353,6 +359,7 @@ trait BasicValidation
      *
      * @param array $rules
      * @return string
+     * @throws RandomException
      */
     protected function generateValidationScript(array $rules): string
     {
@@ -401,6 +408,7 @@ SCRIPT;
      * Get script to match other element
      *
      * @return string|null
+     * @throws RandomException
      */
     protected function getValidationScriptMatch(): ?string
     {
@@ -410,10 +418,14 @@ SCRIPT;
         }
 
         if (! $other instanceof Control) {
-            $other = $this->getForm()->getElement($other);
+            $other = $this->getForm()?->get((string) $other);
+        }
+        if (! $other instanceof Control) {
+            return null;
         }
 
-        return "this.value == " . $this->castForScript($other);
+        $id = addcslashes($other->getId(), '"');
+        return 'this.value === document.getElementById("' . $id . '").value';
     }
 
     /**
@@ -424,16 +436,21 @@ SCRIPT;
      */
     public function parseForScript(string $message): string
     {
-        return preg_replace_callback('/{{\s*([^}])++\s*}}/', [$this, 'resolvePlaceholderForScript'], $message);
+        return preg_replace_callback(
+            '/{{\s*([^}]+)\s*}}/',
+            [$this, 'resolvePlaceholderForScript'],
+            $message
+        ) ?? $message;
     }
 
     /**
      * Get a value for a placeholder for JavaScript.
      *
-     * @param string $var
+     * @param string|array $var
      * @return string
+     * @throws JsonException
      */
-    protected function resolvePlaceholderForScript($var): string
+    protected function resolvePlaceholderForScript(string|array $var): string
     {
         // preg_replace callback
         if (is_array($var)) {
@@ -441,7 +458,7 @@ SCRIPT;
         }
 
         if ($this->getOption($var) !== null) {
-            return '" + this.getOptionibute("' . addcslashes($var, '"') . '") + "';
+            return '" + this.getAttribute("' . addcslashes($var, '"') . '") + "';
         }
 
         switch ($var) {
@@ -453,11 +470,6 @@ SCRIPT;
 
         $value = $this->resolvePlaceholder($var);
 
-        if ($value instanceof Control) {
-            $id = addcslashes($value->getId(), '"');
-            return '" + document.getElementById("' . $id . '").value + "';
-        }
-
-        return json_encode($value);
+        return json_encode($value, JSON_THROW_ON_ERROR);
     }
 }

@@ -17,18 +17,21 @@ namespace Qubus\Form\FormBuilder;
 
 use ArrayIterator;
 use Closure;
-use DateTime;
+use DateTimeInterface;
+use JsonException;
 use JsonSerializable;
+use Qubus\Exception\Data\TypeException;
 use Qubus\Exception\Exception;
 use stdClass;
 
 use function array_merge;
 use function array_unique;
-use function htmlentities;
+use function htmlspecialchars;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function json_encode;
 use function method_exists;
@@ -43,7 +46,7 @@ class Attr extends ArrayIterator
     /**
      * @param array $array
      */
-    public function __construct($array = [])
+    public function __construct(array $array = [])
     {
         $array += ['class' => []];
         if (is_string($array['class'])) {
@@ -59,6 +62,7 @@ class Attr extends ArrayIterator
      * @param string $key
      * @param mixed $value
      * @return bool|string|null
+     * @throws JsonException
      */
     protected function cast(string $key, mixed $value): bool|string|null
     {
@@ -73,14 +77,18 @@ class Attr extends ArrayIterator
             $value = $value();
         }
 
-        if ($value instanceof DateTime) {
+        if ($value instanceof DateTimeInterface) {
             return $value->format('c');
         }
         if (is_object($value) && method_exists($value, '__toString')) {
             return (string) $value;
         }
         if (is_array($value) || $value instanceof stdClass || $value instanceof JsonSerializable) {
-            return json_encode($value);
+            return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        }
+
+        if (is_scalar($value) && ! is_bool($value)) {
+            return (string) $value;
         }
 
         return $value;
@@ -91,6 +99,7 @@ class Attr extends ArrayIterator
      *
      * @param array $values
      * @return string|null
+     * @throws JsonException
      */
     protected function castClass(array $values): ?string
     {
@@ -110,9 +119,9 @@ class Attr extends ArrayIterator
      *
      * @param array|string $attr   Attribute name or assoc array with attributes
      * @param mixed|null $value
-     * @return Attr $this
+     * @return self
      */
-    public function set(array|string $attr, mixed $value = null): static
+    public function set(array|string $attr, mixed $value = null): self
     {
         $attrs = is_string($attr) ? [$attr => $value] : $attr;
         foreach ($attrs as $key => $value) {
@@ -130,10 +139,11 @@ class Attr extends ArrayIterator
      * Get an HTML attribute(s).
      * All attributes will be cased to their string representation.
      *
-     * @param string|null $attr  Attribute name, omit to get all attributes
-     * @return string|array|null
+     * @param string|null $attr Attribute name, omit to get all attributes
+     * @return string|array
+     * @throws JsonException
      */
-    final public function get(?string $attr = null): string|array|null
+    final public function get(?string $attr = null): array|string
     {
         return isset($attr) ? $this[$attr] : $this->getAll();
     }
@@ -141,8 +151,9 @@ class Attr extends ArrayIterator
     /**
      * Get an HTML attribute(s) without casting them.
      *
-     * @param string|null $attr  Attribute name, omit to get all attributes
+     * @param string|null $attr Attribute name, omit to get all attributes
      * @return mixed
+     * @throws JsonException
      */
     final public function getRaw(?string $attr = null): mixed
     {
@@ -155,8 +166,9 @@ class Attr extends ArrayIterator
     /**
      * Get all HTML attributes.
      *
-     * @param bool $raw   Don't cast attributes
+     * @param bool $raw Don't cast attributes
      * @return array
+     * @throws JsonException
      */
     protected function getAll(bool $raw = false): array
     {
@@ -177,6 +189,7 @@ class Attr extends ArrayIterator
      *
      * @param string $class
      * @return bool
+     * @throws JsonException
      */
     public function hasClass(string $class): bool
     {
@@ -195,9 +208,9 @@ class Attr extends ArrayIterator
      * Add a class
      *
      * @param array|string $class  Multiple classes may be specified as array or using a space
-     * @return void
+     * @return static
      */
-    public function addClass(array|string $class): void
+    public function addClass(array|string $class): static
     {
         $attr = parent::offsetGet('class');
 
@@ -209,23 +222,24 @@ class Attr extends ArrayIterator
         }
 
         parent::offsetSet('class', array_merge($attr, $class));
+
+        return $this;
     }
 
     /**
      * Remove a class
      *
-     * @param array|string $class  Multiple classes may be specified as array or using a space
-     * @return Attr $this
+     * @param array|string $class Multiple classes may be specified as array or using a space
+     * @return static
+     * @throws JsonException
      */
     public function removeClass(array|string $class): static
     {
         $attr = parent::offsetGet('class');
-        if (! is_array($class)) {
-            $remove = preg_split('/\s+/', $class);
-        }
+        $remove = is_array($class) ? $class : (preg_split('/\s+/', $class) ?: []);
 
         foreach ($attr as $i => $cur) {
-            if (in_array($this->cast('', $cur), $remove)) {
+            if (in_array($this->cast('', $cur), $remove, true)) {
                 unset($attr[$i]);
             }
         }
@@ -237,20 +251,22 @@ class Attr extends ArrayIterator
     /**
      * Get attributes as string
      *
-     * @param array $override  Attributes to add or override
+     * @param array $override Attributes to add or override
      * @return string
+     * @throws JsonException
+     * @throws TypeException
      */
     public function render(array $override = []): string
     {
-        foreach ($override as $key => &$value) {
-            $value = $this->cast($key, $value);
+        foreach ($override as $key => $overrideValue) {
+            $override[$key] = $this->cast($key, $overrideValue);
         }
 
         $attrs = array_merge($override, $this->getAll());
 
         $pairs = [];
-        foreach ($attrs as $key => $value) {
-            static::appendAttr($pairs, $key, $value);
+        foreach ($attrs as $key => $attributeValue) {
+            static::appendAttr($pairs, $key, $attributeValue);
         }
 
         return implode(' ', $pairs);
@@ -261,6 +277,7 @@ class Attr extends ArrayIterator
      *
      * @param array|string $attrs
      * @return string
+     * @throws TypeException
      */
     public function renderOnly(array|string $attrs): string
     {
@@ -276,6 +293,7 @@ class Attr extends ArrayIterator
      * Get attributes as string
      *
      * @return string
+     * @throws JsonException
      */
     final public function __toString()
     {
@@ -285,10 +303,11 @@ class Attr extends ArrayIterator
     /**
      * Get value for an offset
      *
-     * @param string $index
-     * @return string|null
+     * @param mixed $index
+     * @return bool|string|null
+     * @throws JsonException
      */
-    public function offsetGet(mixed $index): ?string
+    public function offsetGet(mixed $index): bool|string|null
     {
         if (! parent::offsetExists($index)) {
             return null;
@@ -343,7 +362,8 @@ class Attr extends ArrayIterator
      *
      * @param array $pairs
      * @param string $key
-     * @param mixed  $value  Scalar
+     * @param mixed $value Scalar
+     * @throws TypeException
      */
     protected static function appendAttr(array &$pairs, string $key, mixed $value): void
     {
@@ -351,7 +371,13 @@ class Attr extends ArrayIterator
             return;
         }
 
-        $set = $value === true ? null : '="' . htmlentities($value) . '"';
-        $pairs[] = htmlentities($key) . $set;
+        if (! preg_match('/^[A-Za-z_:][A-Za-z0-9_.:-]*$/D', $key)) {
+            throw new TypeException(sprintf('Invalid HTML attribute name `%s`.', $key));
+        }
+
+        $set = $value === true
+        ? null
+        : '="' . htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+        $pairs[] = $key . $set;
     }
 }
